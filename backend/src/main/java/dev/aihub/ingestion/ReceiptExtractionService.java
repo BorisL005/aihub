@@ -148,7 +148,9 @@ public class ReceiptExtractionService {
         // No separate user-turn instruction text (review finding, AC-4): the system prompt
         // (v1.st) already states the task in full ("You are extracting structured data from a
         // photograph..."); a second hand-written literal here would duplicate it.
-        UserMessage userMessage = UserMessage.builder().media(List.of(photo)).build();
+        // UserMessage.Builder requires non-null text (throws otherwise) - "" satisfies that
+        // without reintroducing a prompt-ish literal.
+        UserMessage userMessage = UserMessage.builder().text("").media(List.of(photo)).build();
         return new Prompt(List.of(new SystemMessage(systemText), userMessage));
     }
 
