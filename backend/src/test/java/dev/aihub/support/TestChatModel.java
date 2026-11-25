@@ -1,6 +1,7 @@
 package dev.aihub.support;
 
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.metadata.ChatResponseMetadata;
@@ -25,9 +26,14 @@ public class TestChatModel implements ChatModel {
 
     private volatile Function<Prompt, ChatResponse> behavior = prompt -> response(DEFAULT_VALID_RECEIPT_JSON);
     private volatile RuntimeException failure;
+    private final AtomicInteger failuresRemaining = new AtomicInteger(0);
+    private volatile RuntimeException failureBeforeSuccess;
 
     @Override
     public ChatResponse call(Prompt prompt) {
+        if (failuresRemaining.getAndUpdate(n -> n > 0 ? n - 1 : 0) > 0) {
+            throw failureBeforeSuccess;
+        }
         RuntimeException toThrow = failure;
         if (toThrow != null) {
             throw toThrow;
@@ -46,9 +52,23 @@ public class TestChatModel implements ChatModel {
         this.failure = exception;
     }
 
+    /**
+     * The first {@code count} calls throw {@code exception} (simulating {@code count} retried
+     * attempts); the next call falls through to whatever {@link #respondWithJson} (or the
+     * default) is configured - proves AC-3's per-attempt logging distinguishes the failed
+     * attempts from the one that finally resolves, rather than only exercising "all fail" or
+     * "first succeeds".
+     */
+    public void failFirstCallsThenSucceed(int count, RuntimeException exception) {
+        this.failureBeforeSuccess = exception;
+        this.failuresRemaining.set(count);
+    }
+
     public void reset() {
         this.behavior = prompt -> response(DEFAULT_VALID_RECEIPT_JSON);
         this.failure = null;
+        this.failuresRemaining.set(0);
+        this.failureBeforeSuccess = null;
     }
 
     private static ChatResponse response(String json) {

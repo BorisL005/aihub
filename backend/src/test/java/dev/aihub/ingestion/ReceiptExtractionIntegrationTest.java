@@ -10,6 +10,7 @@ import dev.aihub.support.AbstractIntegrationTest;
 import dev.aihub.support.FakeObjectStorageClient;
 import dev.aihub.support.TestJwtSupport;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.UUID;
 import org.jooq.JSONB;
 import org.jooq.Record5;
@@ -120,6 +121,30 @@ class ReceiptExtractionIntegrationTest extends AbstractIntegrationTest {
         assertThat(row.value5()).isEqualTo("vision-cheap");
     }
 
+    // AC-3 (review finding): a call that fails once, then succeeds on retry, logs an "error" row
+    // for the failed attempt AND a "success" row for the one that resolved - distinct from both
+    // the all-fail and never-fails cases, which could each pass without proving this.
+    @Test
+    void aRetriedThenSuccessfulCallLogsBothTheFailedAttemptAndTheFinalSuccess() {
+        String userId = uniqueUserId();
+        UUID projectId = provisionProject(userId);
+        String mediaRef = issueUploadUrl(userId);
+        storage.putObject(mediaRef, "image/jpeg", 1024);
+        testChatModel.failFirstCallsThenSucceed(1, new ResourceAccessException("simulated transient failure"));
+
+        byte[] body = postEntry(userId, projectId, mediaRef, 201);
+        assertThat((String) JsonPath.read(new String(body, StandardCharsets.UTF_8), "$.validationStatus"))
+                .isEqualTo("extracted");
+
+        UUID entryId = singleEntryId(projectId);
+        List<String> outcomes = dsl.select(LlmCalls.VALIDATION_OUTCOME)
+                .from(LlmCalls.TABLE)
+                .where(LlmCalls.ENTRY_ID.eq(entryId))
+                .orderBy(LlmCalls.CREATED_AT)
+                .fetch(LlmCalls.VALIDATION_OUTCOME);
+        assertThat(outcomes).containsExactly("error", "success");
+    }
+
     // AC-8: the provider call fails outright (after retries) - needs_review, no raw response to
     // preserve, failure still recorded in llm_calls, and the user still sees the entry rather
     // than losing the capture.
@@ -144,11 +169,14 @@ class ReceiptExtractionIntegrationTest extends AbstractIntegrationTest {
                 .where(Entries.ID.eq(entryId))
                 .fetchOne(Entries.RAW_EXTRACTION);
         assertThat(rawExtraction).isNull();
-        String outcome = dsl.select(LlmCalls.VALIDATION_OUTCOME)
+        // AC-3 (review finding): @Retryable(maxRetries = 2) makes up to 3 real provider calls -
+        // every one of them is billed and every one gets its own llm_calls row, not just the
+        // final exhausted attempt.
+        List<String> outcomes = dsl.select(LlmCalls.VALIDATION_OUTCOME)
                 .from(LlmCalls.TABLE)
                 .where(LlmCalls.ENTRY_ID.eq(entryId))
-                .fetchOne(LlmCalls.VALIDATION_OUTCOME);
-        assertThat(outcome).isEqualTo("error");
+                .fetch(LlmCalls.VALIDATION_OUTCOME);
+        assertThat(outcomes).hasSize(3).allMatch("error"::equals);
     }
 
     private byte[] postEntry(String userId, UUID projectId, String mediaRef, int expectedStatus) {

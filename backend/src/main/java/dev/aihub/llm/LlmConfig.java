@@ -1,10 +1,8 @@
 package dev.aihub.llm;
 
 import java.time.Duration;
+import org.springframework.ai.openai.http.okhttp.OpenAiHttpClientBuilderCustomizer;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
-import org.springframework.boot.http.client.ClientHttpRequestFactoryBuilder;
-import org.springframework.boot.http.client.HttpClientSettings;
-import org.springframework.boot.restclient.RestClientCustomizer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.resilience.annotation.EnableResilientMethods;
@@ -20,14 +18,15 @@ public class LlmConfig {
     private static final Duration MODEL_CALL_TIMEOUT = Duration.ofSeconds(25);
 
     /**
-     * Applied to every auto-configured {@code RestClient.Builder} in the context, including the
-     * one Spring AI's OpenAI starter builds its client from - so a hung provider call fails fast
-     * into {@link ModelRegistry}'s retry instead of holding the request open past the budget
-     * above.
+     * Review finding: Spring AI 2.0's OpenAI integration does not build its client from Spring's
+     * {@code RestClient} at all - it uses the OpenAI SDK's own OkHttp-based client, customized
+     * through this interface. A {@code RestClientCustomizer} (what this bean used to be) is
+     * inert for it; worse, being a general Spring Boot hook, it would have retimed every
+     * other auto-configured {@code RestClient.Builder} in the app too. This customizer reaches
+     * only the OpenAI client {@link ModelRegistry} calls through, and nothing else.
      */
     @Bean
-    RestClientCustomizer aihubModelCallTimeoutCustomizer() {
-        HttpClientSettings settings = HttpClientSettings.defaults().withTimeouts(MODEL_CALL_TIMEOUT, MODEL_CALL_TIMEOUT);
-        return builder -> builder.requestFactory(ClientHttpRequestFactoryBuilder.detect().build(settings));
+    OpenAiHttpClientBuilderCustomizer aihubModelCallTimeoutCustomizer() {
+        return builder -> builder.timeout(MODEL_CALL_TIMEOUT);
     }
 }

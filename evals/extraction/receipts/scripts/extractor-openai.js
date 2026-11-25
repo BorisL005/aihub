@@ -1,9 +1,14 @@
-// Real extractor (KAN-6): calls the same provider/prompt the backend uses
+// Real extractor (KAN-6): calls the same provider/model the backend uses
 // (dev.aihub.llm.ModelRegistry resolves "vision-cheap" to this same model id
-// by default - see backend/src/main/resources/application.yml) directly
-// over HTTP, independent of the Java service, so the eval measures the
-// prompt+model pairing itself rather than round-tripping through a running
-// backend. `wired` is true only when OPENAI_API_KEY is actually present -
+// by default - see backend/src/main/resources/application.yml) and the same
+// versioned v1.st prompt file, directly over HTTP, independent of the Java
+// service - so the eval measures the prompt+model pairing rather than
+// round-tripping through a running backend. The two paths' rendered system
+// prompts are not byte-identical (see the note by RECEIPT_SCHEMA below: the
+// Java side's {format} slot additionally carries Spring AI's own
+// BeanOutputConverter guidance), but neither carries a hand-written prompt
+// literal outside v1.st. `wired` is true only when OPENAI_API_KEY is actually
+// present -
 // unwired falls back to run-eval.js's existing "not evaluated" path rather
 // than throwing, but see the note in README/PR: an unwired gate still FAILS
 // AC-7's threshold check (0% is not a passing accuracy), it just fails with
@@ -22,21 +27,24 @@ const PROMPT_PATH = path.join(
   __dirname, '..', '..', '..', '..', 'backend', 'src', 'main', 'resources', 'prompts',
   'receipt_extraction', 'v1.st'
 );
-// Review finding (AC-4): the previous version of this file hand-wrote the field contract as
-// prose, duplicating backend/src/main/java/dev/aihub/ingestion/ReceiptPayload.java by hand with
-// no check that the two stayed in sync. Spring AI's BeanOutputConverter generates the Java
-// side's {format} instruction from that same record via reflection, which this script has no
-// equivalent for - so instead of prose, this dumps the actual JSON Schema seeded into
-// project_types (receipt-schema.json, kept byte-identical to the migration by
-// __tests__/receipt-schema-sync.test.js), which is DATA mirrored from the database's own
-// source of truth, not a second hand-written prompt.
+// Review finding (AC-4), round 2: the previous version of this file hand-wrote the field
+// contract as prose, duplicating backend/src/main/java/dev/aihub/ingestion/ReceiptPayload.java
+// by hand with no check that the two stayed in sync. Round-2's fix replaced the prose with a
+// schema dump, but still wrapped it in a hand-written instructional sentence - still a prompt
+// literal (round 3 finding). The instructional sentence now lives in v1.st itself (the single
+// versioned prompt, shared by both sides); {format} here is ONLY the JSON Schema data, mirrored
+// from project_types via receipt-schema.json (kept byte-identical to the migration by
+// __tests__/receipt-schema-sync.test.js) - no English text of any kind originates in this file.
+// This does mean the two sides' {format} content differs in SHAPE, not just data source: the
+// Java path's BeanOutputConverter generates its own additional format guidance from the
+// ReceiptPayload record via reflection (Spring AI library code, not a literal in this
+// codebase), so the two paths are not byte-identical prompts, even though neither one carries
+// a hand-written instruction outside v1.st.
 const RECEIPT_SCHEMA = require('./receipt-schema.json');
-const FORMAT_INSTRUCTION = 'Respond with ONLY a single JSON object (no prose, no markdown code '
-  + 'fences) that satisfies this JSON Schema exactly:\n' + JSON.stringify(RECEIPT_SCHEMA, null, 2);
 
 function loadSystemPrompt() {
   const template = fs.readFileSync(PROMPT_PATH, 'utf8');
-  return template.replace('{format}', FORMAT_INSTRUCTION);
+  return template.replace('{format}', JSON.stringify(RECEIPT_SCHEMA, null, 2));
 }
 
 function mimeTypeFor(imagePath) {

@@ -55,6 +55,9 @@ test('loadSystemPrompt substitutes {format} with the JSON Schema seeded into pro
     const rendered = mod.loadSystemPrompt();
     const schema = require('../receipt-schema.json');
     assert.match(rendered, /GRAND TOTAL/);
+    // The "respond with JSON only" instruction now lives in v1.st itself (review finding,
+    // round 3) - this file substitutes only the schema DATA, never a second English sentence.
+    assert.match(rendered, /Respond with ONLY a single JSON object/);
     // The schema is dumped as data (JSON), not hand-written prose (review finding, AC-4) -
     // every one of its property names must appear in the rendered schema text.
     for (const property of Object.keys(schema.properties)) {

@@ -43,4 +43,7 @@ actually read on the receipt - an empty/null field is always preferable to a con
 A receipt photographed twice, or a receipt strip printed twice in one photo, is still ONE
 transaction - return one set of fields for it, not two.
 
+Respond with ONLY a single JSON object - no prose, no markdown code fences - matching the
+field contract below.
+
 {format}

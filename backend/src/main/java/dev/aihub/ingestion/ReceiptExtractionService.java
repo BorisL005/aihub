@@ -23,22 +23,27 @@ import org.springframework.ai.content.Media;
 import org.springframework.ai.converter.BeanOutputConverter;
 import org.springframework.stereotype.Service;
 import org.springframework.util.MimeTypeUtils;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Runs the extraction step of ARCHITECTURE.md's ingestion pipeline for one {@code receipts}
  * entry: load the project's prompt/model from {@code project_types} (AC-1), call the model on
- * the captured photo, validate the result (AC-2), and always log exactly one {@code llm_calls}
- * row (AC-3) before updating the entry. Called synchronously from {@link EntryService#createEntry}
- * on the ingest request's own virtual thread (ARCHITECTURE.md §1/§2 - no queue, no async hop).
+ * the captured photo, validate the result (AC-2), and log the outcome to {@code llm_calls}
+ * (AC-3 - every attempt {@link ModelRegistry} retries past is logged there as it happens; this
+ * class logs only the attempt that actually resolves the extraction) before updating the entry.
+ * Called synchronously from {@link EntryService#createEntry} on the ingest request's own virtual
+ * thread (ARCHITECTURE.md §1/§2 - no queue, no async hop).
  */
 @Service
 public class ReceiptExtractionService {
 
+    private static final Logger log = LoggerFactory.getLogger(ReceiptExtractionService.class);
+
     private static final String OUTCOME_SUCCESS = "success";
     private static final String OUTCOME_VALIDATION_FAILED = "validation_failed";
-    private static final String OUTCOME_ERROR = "error";
 
     private final ProjectTypeRepository projectTypeRepository;
     private final PromptLoader promptLoader;
@@ -85,7 +90,11 @@ public class ReceiptExtractionService {
             // AC-2 validation failure (no model response exists to preserve, so no `llm_calls`
             // row to attribute it to either - LlmCallRepository needs the project's logical
             // model name, which is exactly what may have failed to load) and not AC-8's call
-            // failure, but it must land the entry in the same safe place either way.
+            // failure, but it must land the entry in the same safe place either way. Review
+            // finding: this used to discard `unexpected` with no trace anywhere - `llm_calls` is
+            // ARCHITECTURE.md's whole v1 observability surface and this path never writes to it
+            // by construction, so logging here is the only record this failure class leaves.
+            log.error("extraction failed unexpectedly for entry {}", entryId, unexpected);
             entryRepository.markNeedsReview(entryId, userId, null);
         }
     }
@@ -101,11 +110,16 @@ public class ReceiptExtractionService {
         Instant start = Instant.now();
         ChatResponse response;
         try {
-            response = modelRegistry.call(config.extractionModel(), prompt);
+            // Every attempt this makes, including ones @Retryable retries past, is logged by
+            // ModelRegistry itself as it happens (AC-3, review finding) - nothing more to log
+            // here for a call that never produced a response at all. `start` survives into the
+            // success/validation-failed logging below: it still measures the one attempt that
+            // actually returned, since a retried earlier attempt's own latency was already
+            // logged (and timed) independently by ModelRegistry before this method ever saw it.
+            response = modelRegistry.call(config.extractionModel(), prompt, entryId, config.extractionPrompt());
         } catch (RuntimeException callFailure) {
             // AC-8: the provider call itself failed (timeout, error, retries exhausted) - no
             // model response exists to preserve.
-            record(entryId, config, null, null, start, OUTCOME_ERROR);
             entryRepository.markNeedsReview(entryId, userId, null);
             return;
         }

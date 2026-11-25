@@ -91,6 +91,8 @@ public final class Tables {
 
         public static final Table<Record> TABLE = table(name("llm_calls"));
         public static final Field<UUID> ID = field(name("llm_calls", "id"), SQLDataType.UUID);
+        public static final Field<OffsetDateTime> CREATED_AT =
+                field(name("llm_calls", "created_at"), SQLDataType.TIMESTAMPWITHTIMEZONE);
         public static final Field<UUID> ENTRY_ID = field(name("llm_calls", "entry_id"), SQLDataType.UUID);
         public static final Field<String> PROMPT_VERSION =
                 field(name("llm_calls", "prompt_version"), SQLDataType.VARCHAR);

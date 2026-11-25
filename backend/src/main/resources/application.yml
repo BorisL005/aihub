@@ -49,9 +49,10 @@ media:
 # in code (ARCHITECTURE.md: "Model experiments = editing a DB row" pairs with "which concrete
 # model a tier means is config"). ARCHITECTURE.md's model table names "GPT-5 Mini or Gemini Flash"
 # for vision; GPT-5 Mini is picked for v1 as the OpenAI starter is already wired. Override via
-# AIHUB_LLM_MODELS_VISION_CHEAP / AIHUB_LLM_MODELS_TEXT_CHEAP without a redeploy.
+# AIHUB_LLM_MODELS_VISION_CHEAP without a redeploy. Only vision-cheap is configured - this ticket
+# never resolves text-cheap (review finding: config ahead of its own ticket); the trainer/router
+# ticket that first calls ModelRegistry for an answer model adds it then.
 aihub:
   llm:
     models:
       vision-cheap: gpt-5-mini
-      text-cheap: gpt-5-mini
