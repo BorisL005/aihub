@@ -29,6 +29,8 @@ class ProjectTypeRepositoryIntegrationTest extends AbstractIntegrationTest {
         assertThat(config).isPresent();
         assertThat(config.get().extractionPrompt()).isEqualTo("receipt_extraction/v1");
         assertThat(config.get().extractionModel()).isEqualTo("vision-cheap");
+        // AC-1: the schema is genuinely read from the project_types row, not assumed.
+        assertThat(config.get().schema()).contains("\"merchant\"").contains("\"required\"");
     }
 
     // AC-S: a project owned by user A is invisible to this lookup when queried as user B.

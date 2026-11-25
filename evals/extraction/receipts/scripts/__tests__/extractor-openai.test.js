@@ -48,13 +48,18 @@ test('wired is true once OPENAI_API_KEY is set', () => {
   }
 });
 
-test('loadSystemPrompt substitutes {format} with the field contract, leaving the rest of the ' +
-  'prompt file untouched', () => {
+test('loadSystemPrompt substitutes {format} with the JSON Schema seeded into project_types, ' +
+  'leaving the rest of the prompt file untouched', () => {
   const { mod, restore } = freshModule({ OPENAI_API_KEY: 'test-key' });
   try {
     const rendered = mod.loadSystemPrompt();
+    const schema = require('../receipt-schema.json');
     assert.match(rendered, /GRAND TOTAL/);
-    assert.match(rendered, /merchant: string, or null/);
+    // The schema is dumped as data (JSON), not hand-written prose (review finding, AC-4) -
+    // every one of its property names must appear in the rendered schema text.
+    for (const property of Object.keys(schema.properties)) {
+      assert.ok(rendered.includes(`"${property}"`), `expected property "${property}" in rendered schema`);
+    }
     assert.ok(!rendered.includes('{format}'));
   } finally {
     restore();

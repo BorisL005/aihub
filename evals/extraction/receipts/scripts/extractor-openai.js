@@ -22,21 +22,17 @@ const PROMPT_PATH = path.join(
   __dirname, '..', '..', '..', '..', 'backend', 'src', 'main', 'resources', 'prompts',
   'receipt_extraction', 'v1.st'
 );
-const USER_INSTRUCTION = 'Extract the receipt fields from this photo.';
-// Spring AI's BeanOutputConverter generates the Java side's {format} instruction from the
-// ReceiptPayload record; this script has no Java reflection available, so it spells out the
-// same field contract by hand. Field names/shape must stay in sync with
-// backend/src/main/java/dev/aihub/ingestion/ReceiptPayload.java.
-const FORMAT_INSTRUCTION = `Respond with ONLY a single JSON object (no prose, no markdown code
-fences) with exactly these keys:
-- merchant: string, or null if not legible as text
-- purchased_at: string, "YYYY-MM-DD"
-- total: number
-- currency: string, three-letter uppercase ISO-4217 code
-- tax_total: number (omit the key entirely if not printed)
-- payment_method: one of "card", "cash", "other" (omit the key entirely if not printed)
-- line_items: array of {description: string, quantity: number, amount: number} (omit the key
-  entirely if not printed or not legible)`;
+// Review finding (AC-4): the previous version of this file hand-wrote the field contract as
+// prose, duplicating backend/src/main/java/dev/aihub/ingestion/ReceiptPayload.java by hand with
+// no check that the two stayed in sync. Spring AI's BeanOutputConverter generates the Java
+// side's {format} instruction from that same record via reflection, which this script has no
+// equivalent for - so instead of prose, this dumps the actual JSON Schema seeded into
+// project_types (receipt-schema.json, kept byte-identical to the migration by
+// __tests__/receipt-schema-sync.test.js), which is DATA mirrored from the database's own
+// source of truth, not a second hand-written prompt.
+const RECEIPT_SCHEMA = require('./receipt-schema.json');
+const FORMAT_INSTRUCTION = 'Respond with ONLY a single JSON object (no prose, no markdown code '
+  + 'fences) that satisfies this JSON Schema exactly:\n' + JSON.stringify(RECEIPT_SCHEMA, null, 2);
 
 function loadSystemPrompt() {
   const template = fs.readFileSync(PROMPT_PATH, 'utf8');
@@ -82,9 +78,11 @@ async function extract(imagePath) {
       messages: [
         { role: 'system', content: loadSystemPrompt() },
         {
+          // No separate user-turn instruction text (review finding, AC-4, symmetric with the
+          // Java side's ReceiptExtractionService): the system prompt already states the task in
+          // full - a second hand-written literal here would duplicate it.
           role: 'user',
           content: [
-            { type: 'text', text: USER_INSTRUCTION },
             { type: 'image_url', image_url: { url: `data:${mimeType};base64,${imageBase64}` } },
           ],
         },

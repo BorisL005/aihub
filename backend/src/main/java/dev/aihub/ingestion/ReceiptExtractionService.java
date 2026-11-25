@@ -36,7 +36,6 @@ import tools.jackson.databind.json.JsonMapper;
 @Service
 public class ReceiptExtractionService {
 
-    private static final String USER_INSTRUCTION = "Extract the receipt fields from this photo.";
     private static final String OUTCOME_SUCCESS = "success";
     private static final String OUTCOME_VALIDATION_FAILED = "validation_failed";
     private static final String OUTCOME_ERROR = "error";
@@ -71,11 +70,27 @@ public class ReceiptExtractionService {
 
     /**
      * Extracts {@code entryId}'s receipt photo (stored at {@code mediaRef}) and writes the
-     * outcome onto the entry. Never throws: every failure path (AC-2's validation failure, AC-8's
-     * call failure) ends in a {@code needs_review} entry and a logged {@code llm_calls} row, not
-     * an exception back to the caller - a bad extraction must never cost the capture itself.
+     * outcome onto the entry. Never throws back to the caller: every failure - AC-2's validation
+     * failure, AC-8's call failure, and (review finding) any other unexpected failure reading
+     * config/R2/the prompt resource or serializing the result - ends in a {@code needs_review}
+     * entry, not an exception. {@link EntryService#createEntry} depends on this inside its own
+     * transaction; a bad extraction must never cost the capture itself.
      */
     public void extract(UUID projectId, String userId, UUID entryId, String mediaRef, String contentType) {
+        try {
+            doExtract(projectId, userId, entryId, mediaRef, contentType);
+        } catch (RuntimeException unexpected) {
+            // Nothing below this point is allowed to throw past here (see javadoc): a failure
+            // reading the project's config/prompt resource or serializing the outcome is not an
+            // AC-2 validation failure (no model response exists to preserve, so no `llm_calls`
+            // row to attribute it to either - LlmCallRepository needs the project's logical
+            // model name, which is exactly what may have failed to load) and not AC-8's call
+            // failure, but it must land the entry in the same safe place either way.
+            entryRepository.markNeedsReview(entryId, userId, null);
+        }
+    }
+
+    private void doExtract(UUID projectId, String userId, UUID entryId, String mediaRef, String contentType) {
         ExtractionConfig config = projectTypeRepository
                 .findExtractionConfig(projectId, userId)
                 .orElseThrow(() -> new IllegalStateException("no extraction config for project " + projectId));
@@ -91,7 +106,7 @@ public class ReceiptExtractionService {
             // AC-8: the provider call itself failed (timeout, error, retries exhausted) - no
             // model response exists to preserve.
             record(entryId, config, null, null, start, OUTCOME_ERROR);
-            entryRepository.markNeedsReview(entryId, null);
+            entryRepository.markNeedsReview(entryId, userId, null);
             return;
         }
 
@@ -111,12 +126,13 @@ public class ReceiptExtractionService {
             // AC-2: a result that fails Bean Validation or the receipts schema - the raw
             // response is preserved, never silently repaired or dropped.
             record(entryId, config, promptTokens, completionTokens, start, OUTCOME_VALIDATION_FAILED);
-            entryRepository.markNeedsReview(entryId, jsonMapper.writeValueAsString(rawExtractionFrom(content)));
+            entryRepository.markNeedsReview(
+                    entryId, userId, jsonMapper.writeValueAsString(rawExtractionFrom(content)));
             return;
         }
 
         record(entryId, config, promptTokens, completionTokens, start, OUTCOME_SUCCESS);
-        entryRepository.markExtracted(entryId, jsonMapper.writeValueAsString(payload));
+        entryRepository.markExtracted(entryId, userId, jsonMapper.writeValueAsString(payload));
     }
 
     private Prompt buildPrompt(
@@ -129,8 +145,10 @@ public class ReceiptExtractionService {
                 .mimeType(MimeTypeUtils.parseMimeType(contentType))
                 .data(imageBytes)
                 .build();
-        UserMessage userMessage =
-                UserMessage.builder().text(USER_INSTRUCTION).media(List.of(photo)).build();
+        // No separate user-turn instruction text (review finding, AC-4): the system prompt
+        // (v1.st) already states the task in full ("You are extracting structured data from a
+        // photograph..."); a second hand-written literal here would duplicate it.
+        UserMessage userMessage = UserMessage.builder().media(List.of(photo)).build();
         return new Prompt(List.of(new SystemMessage(systemText), userMessage));
     }
 

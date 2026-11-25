@@ -25,12 +25,14 @@ public class ProjectTypeRepository {
 
     /** Empty if {@code projectId} does not exist or is not owned by {@code userId} (AC-S). */
     public Optional<ExtractionConfig> findExtractionConfig(UUID projectId, String userId) {
-        return dsl.select(ProjectTypes.EXTRACTION_PROMPT, ProjectTypes.EXTRACTION_MODEL)
+        return dsl.select(ProjectTypes.SCHEMA, ProjectTypes.EXTRACTION_PROMPT, ProjectTypes.EXTRACTION_MODEL)
                 .from(ProjectTypes.TABLE)
                 .join(Projects.TABLE)
                 .on(Projects.PROJECT_TYPE_ID.eq(ProjectTypes.ID))
                 .where(Projects.ID.eq(projectId).and(Projects.USER_ID.eq(userId)))
                 .fetchOptional(record -> new ExtractionConfig(
-                        record.get(ProjectTypes.EXTRACTION_PROMPT), record.get(ProjectTypes.EXTRACTION_MODEL)));
+                        record.get(ProjectTypes.SCHEMA).data(),
+                        record.get(ProjectTypes.EXTRACTION_PROMPT),
+                        record.get(ProjectTypes.EXTRACTION_MODEL)));
     }
 }

@@ -84,39 +84,57 @@ public class EntryRepository {
                         record.get(Entries.PAYLOAD).data()));
     }
 
-    /** AC-1: a successful extraction - {@code payload} is the receipts schema's JSON text. */
-    public void markExtracted(UUID entryId, String payloadJson) {
+    /**
+     * AC-1: a successful extraction - {@code payload} is the receipts schema's JSON text.
+     * Ownership-filtered (review finding): a no-op, not an error, for an {@code entryId} that
+     * exists but is not owned by {@code userId} - same indistinguishable-404 posture as every
+     * other query here, enforced structurally rather than trusted from the caller alone.
+     */
+    public void markExtracted(UUID entryId, String userId, String payloadJson) {
         dsl.update(Entries.TABLE)
                 .set(Entries.VALIDATION_STATUS, "extracted")
                 .set(Entries.PAYLOAD, JSONB.valueOf(payloadJson))
                 .where(Entries.ID.eq(entryId))
+                .and(ownedByUser(userId))
                 .execute();
     }
 
     /**
      * AC-2 / AC-8: extraction failed validation or the model call itself failed.
      * {@code rawExtraction} is the preserved model response (AC-2) or {@code null} when there
-     * was no response to preserve (AC-8's call-failure case).
+     * was no response to preserve (AC-8's call-failure case). Ownership-filtered, as above.
      */
-    public void markNeedsReview(UUID entryId, String rawExtractionJson) {
+    public void markNeedsReview(UUID entryId, String userId, String rawExtractionJson) {
         dsl.update(Entries.TABLE)
                 .set(Entries.VALIDATION_STATUS, "needs_review")
                 .set(Entries.RAW_EXTRACTION, rawExtractionJson == null ? null : JSONB.valueOf(rawExtractionJson))
                 .where(Entries.ID.eq(entryId))
+                .and(ownedByUser(userId))
                 .execute();
     }
 
-    /** The current state of one entry, re-read after {@link ReceiptExtractionService} updates it. */
-    public Optional<Row> findById(UUID entryId) {
+    /**
+     * The current state of one entry owned by {@code userId}, re-read after {@link
+     * ReceiptExtractionService} updates it. Empty (not just a missing row) for another user's
+     * entry, same ownership-join pattern as {@link #findPage}.
+     */
+    public Optional<Row> findById(UUID entryId, String userId) {
         return dsl.select(Entries.ID, Entries.TS, Entries.SOURCE, Entries.VALIDATION_STATUS, Entries.PAYLOAD)
                 .from(Entries.TABLE)
-                .where(Entries.ID.eq(entryId))
+                .join(Projects.TABLE)
+                .on(Entries.PROJECT_ID.eq(Projects.ID))
+                .where(Entries.ID.eq(entryId).and(Projects.USER_ID.eq(userId)))
                 .fetchOptional(record -> new Row(
                         record.get(Entries.ID),
                         record.get(Entries.TS),
                         record.get(Entries.SOURCE),
                         record.get(Entries.VALIDATION_STATUS),
                         record.get(Entries.PAYLOAD).data()));
+    }
+
+    /** {@code entries.project_id} belongs to a project owned by {@code userId} - for UPDATE statements, which (unlike SELECT) cannot carry a JOIN in jOOQ's fluent builder here. */
+    private Condition ownedByUser(String userId) {
+        return Entries.PROJECT_ID.in(DSL.select(Projects.ID).from(Projects.TABLE).where(Projects.USER_ID.eq(userId)));
     }
 
     /** AC-3: the entry a prior identical request already created for this idempotency key. */

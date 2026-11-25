@@ -108,7 +108,7 @@ public class EntryService {
             receiptExtractionService.extract(
                     projectId, user.userId(), inserted.get().id(), request.mediaRef(), metadata.contentType());
             EntryRepository.Row extracted = entryRepository
-                    .findById(inserted.get().id())
+                    .findById(inserted.get().id(), user.userId())
                     .orElseThrow(() -> new IllegalStateException("entry disappeared during extraction"));
             return new CreateEntryResult(toResponse(extracted), true);
         }

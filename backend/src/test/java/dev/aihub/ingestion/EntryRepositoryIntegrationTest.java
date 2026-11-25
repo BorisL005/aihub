@@ -47,6 +47,66 @@ class EntryRepositoryIntegrationTest extends AbstractIntegrationTest {
         assertThat(page.items()).isEmpty();
     }
 
+    // AC-S (review finding): markExtracted must not touch another user's entry, even given its
+    // real id.
+    @Test
+    void markExtractedDoesNothingForAnotherUsersEntry() {
+        String owner = uniqueUserId();
+        String intruder = uniqueUserId();
+        UUID projectId = provisionProject(owner);
+        UUID entryId = insertEntry(projectId, OffsetDateTime.now(), "camera", "pending");
+
+        entryRepository.markExtracted(entryId, intruder, "{\"merchant\":\"evil\"}");
+
+        EntryRepository.Row unchanged = entryRepository.findById(entryId, owner).orElseThrow();
+        assertThat(unchanged.validationStatus()).isEqualTo("pending");
+        assertThat(unchanged.payloadJson()).isEqualTo("{}");
+    }
+
+    @Test
+    void markExtractedUpdatesTheOwnersOwnEntry() {
+        String owner = uniqueUserId();
+        UUID projectId = provisionProject(owner);
+        UUID entryId = insertEntry(projectId, OffsetDateTime.now(), "camera", "pending");
+
+        entryRepository.markExtracted(entryId, owner, "{\"merchant\":\"SOHO\"}");
+
+        EntryRepository.Row updated = entryRepository.findById(entryId, owner).orElseThrow();
+        assertThat(updated.validationStatus()).isEqualTo("extracted");
+        assertThat(updated.payloadJson()).contains("SOHO");
+    }
+
+    // AC-S (review finding): same for markNeedsReview.
+    @Test
+    void markNeedsReviewDoesNothingForAnotherUsersEntry() {
+        String owner = uniqueUserId();
+        String intruder = uniqueUserId();
+        UUID projectId = provisionProject(owner);
+        UUID entryId = insertEntry(projectId, OffsetDateTime.now(), "camera", "pending");
+
+        entryRepository.markNeedsReview(entryId, intruder, "{\"raw\":\"evil\"}");
+
+        EntryRepository.Row unchanged = entryRepository.findById(entryId, owner).orElseThrow();
+        assertThat(unchanged.validationStatus()).isEqualTo("pending");
+    }
+
+    // AC-S (review finding): findById itself, same ownership-join pattern as findPage.
+    @Test
+    void findByIdReturnsEmptyForAnotherUsersEntry() {
+        String owner = uniqueUserId();
+        String intruder = uniqueUserId();
+        UUID projectId = provisionProject(owner);
+        UUID entryId = insertEntry(projectId, OffsetDateTime.now(), "camera", "pending");
+
+        assertThat(entryRepository.findById(entryId, owner)).isPresent();
+        assertThat(entryRepository.findById(entryId, intruder)).isEmpty();
+    }
+
+    @Test
+    void findByIdReturnsEmptyForNonexistentEntry() {
+        assertThat(entryRepository.findById(UUID.randomUUID(), uniqueUserId())).isEmpty();
+    }
+
     private UUID provisionProject(String userId) {
         projectRepository.ensureReceiptsProject(userId);
         return dsl.select(Projects.ID)
@@ -55,13 +115,14 @@ class EntryRepositoryIntegrationTest extends AbstractIntegrationTest {
                 .fetchOne(Projects.ID);
     }
 
-    private void insertEntry(UUID projectId, OffsetDateTime ts, String source, String validationStatus) {
-        dsl.insertInto(Entries.TABLE)
+    private UUID insertEntry(UUID projectId, OffsetDateTime ts, String source, String validationStatus) {
+        return dsl.insertInto(Entries.TABLE)
                 .set(Entries.PROJECT_ID, projectId)
                 .set(Entries.TS, ts)
                 .set(Entries.SOURCE, source)
                 .set(Entries.VALIDATION_STATUS, validationStatus)
                 .set(Entries.PAYLOAD, JSONB.valueOf("{}"))
-                .execute();
+                .returning(Entries.ID)
+                .fetchOne(Entries.ID);
     }
 }
