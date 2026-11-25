@@ -136,13 +136,16 @@ class ReceiptExtractionIntegrationTest extends AbstractIntegrationTest {
         assertThat((String) JsonPath.read(new String(body, StandardCharsets.UTF_8), "$.validationStatus"))
                 .isEqualTo("extracted");
 
+        // Unordered on purpose (review finding, round 4): both rows are written inside the same
+        // DB transaction, so created_at (the transaction timestamp) is identical for both -
+        // asserting a row ORDER on it would be undefined, not just flaky. The two outcomes
+        // existing at all, regardless of order, is what this test is actually proving.
         UUID entryId = singleEntryId(projectId);
         List<String> outcomes = dsl.select(LlmCalls.VALIDATION_OUTCOME)
                 .from(LlmCalls.TABLE)
                 .where(LlmCalls.ENTRY_ID.eq(entryId))
-                .orderBy(LlmCalls.CREATED_AT)
                 .fetch(LlmCalls.VALIDATION_OUTCOME);
-        assertThat(outcomes).containsExactly("error", "success");
+        assertThat(outcomes).containsExactlyInAnyOrder("error", "success");
     }
 
     // AC-8: the provider call fails outright (after retries) - needs_review, no raw response to

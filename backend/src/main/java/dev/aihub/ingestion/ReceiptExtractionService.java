@@ -13,6 +13,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.messages.SystemMessage;
 import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.chat.metadata.Usage;
@@ -23,8 +25,6 @@ import org.springframework.ai.content.Media;
 import org.springframework.ai.converter.BeanOutputConverter;
 import org.springframework.stereotype.Service;
 import org.springframework.util.MimeTypeUtils;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -119,7 +119,12 @@ public class ReceiptExtractionService {
             response = modelRegistry.call(config.extractionModel(), prompt, entryId, config.extractionPrompt());
         } catch (RuntimeException callFailure) {
             // AC-8: the provider call itself failed (timeout, error, retries exhausted) - no
-            // model response exists to preserve.
+            // model response exists to preserve. Every individual attempt already has its own
+            // llm_calls row (ModelRegistry, above) with a latency and an outcome; this log line
+            // is the only place the actual exception detail/stack trace survives anywhere,
+            // consistent with the outer catch below doing the same for its failure class
+            // (review finding, round 4).
+            log.warn("outbound model call failed for entry {} after retries", entryId, callFailure);
             entryRepository.markNeedsReview(entryId, userId, null);
             return;
         }
