@@ -70,6 +70,41 @@ class ReceiptExtractionIntegrationTest extends AbstractIntegrationTest {
         assertThat(rawExtraction).contains("SOHO");
     }
 
+    // QA regression (edge hunt): ReceiptExtractionService.rawExtractionFrom has a documented
+    // "genuinely unparseable text (e.g. the model answered in prose)" fallback branch that no
+    // existing test exercises - every AC-2 test so far sends valid-JSON-but-invalid-schema
+    // responses (missing/negative total), which only reaches the readTree-succeeds half of that
+    // method. A model answering in prose (refusal, apology, markdown-fenced JSON the converter
+    // doesn't strip, etc.) is a real failure mode for a vision model and must not crash the
+    // request or silently drop the response - it must still land needs_review with the raw text
+    // preserved and exactly one llm_calls row, same as any other AC-2 case.
+    @Test
+    void nonJsonModelResponseIsPreservedAsRawTextAndStoredAsNeedsReview() {
+        String userId = uniqueUserId();
+        UUID projectId = provisionProject(userId);
+        String mediaRef = issueUploadUrl(userId);
+        storage.putObject(mediaRef, "image/jpeg", 1024);
+        testChatModel.respondWithJson("I'm sorry, I can't make out the text on this receipt clearly.");
+
+        byte[] body = postEntry(userId, projectId, mediaRef, 201);
+        String json = new String(body, StandardCharsets.UTF_8);
+        assertThat((String) JsonPath.read(json, "$.validationStatus")).isEqualTo("needs_review");
+
+        UUID entryId = singleEntryId(projectId);
+        String rawExtraction = dsl.select(Entries.RAW_EXTRACTION)
+                .from(Entries.TABLE)
+                .where(Entries.ID.eq(entryId))
+                .fetchOne(record -> record.get(Entries.RAW_EXTRACTION).data());
+        assertThat(rawExtraction).contains("can't make out");
+
+        assertThat(dsl.fetchCount(LlmCalls.TABLE, LlmCalls.ENTRY_ID.eq(entryId))).isEqualTo(1);
+        String outcome = dsl.select(LlmCalls.VALIDATION_OUTCOME)
+                .from(LlmCalls.TABLE)
+                .where(LlmCalls.ENTRY_ID.eq(entryId))
+                .fetchOne(LlmCalls.VALIDATION_OUTCOME);
+        assertThat(outcome).isEqualTo("validation_failed");
+    }
+
     // AC-2 (negative amount half) + AC-3: exactly one llm_calls row is written, success or not.
     @Test
     void negativeTotalIsStoredAsNeedsReviewAndExactlyOneLlmCallIsLogged() {
@@ -146,6 +181,37 @@ class ReceiptExtractionIntegrationTest extends AbstractIntegrationTest {
                 .where(LlmCalls.ENTRY_ID.eq(entryId))
                 .fetch(LlmCalls.VALIDATION_OUTCOME);
         assertThat(outcomes).containsExactlyInAnyOrder("error", "success");
+    }
+
+    // QA regression (edge hunt): round 2 of PR #16's review found that an R2 fetch failure
+    // (ReceiptExtractionService.buildPrompt reading the photo bytes before the model is ever
+    // called) used to roll back the whole capture inside EntryService#createEntry's transaction
+    // - losing the entry entirely, not just the extraction. Round 3 claims this is fixed by
+    // extract()'s outer catch, but every test that actually posts an entry only ever fails at the
+    // model-call step (AC-8) or validation step (AC-2) - none fails at the R2-fetch step, which is
+    // the exact point the original bug lived. This proves the fix at the one point it matters:
+    // the HTTP response still succeeds, the entry still exists as needs_review (not rolled back),
+    // and - since the failure happens before any provider call is even attempted - no llm_calls
+    // row is written for it (nothing to attribute: the model was never reached).
+    @Test
+    void r2FetchFailureDuringExtractionDoesNotRollBackTheCaptureAndStoresNeedsReview() {
+        String userId = uniqueUserId();
+        UUID projectId = provisionProject(userId);
+        String mediaRef = issueUploadUrl(userId);
+        storage.putObject(mediaRef, "image/jpeg", 1024);
+        storage.failGetObjectWith(new RuntimeException("simulated R2 GET failure"));
+
+        try {
+            byte[] body = postEntry(userId, projectId, mediaRef, 201);
+            String json = new String(body, StandardCharsets.UTF_8);
+            assertThat((String) JsonPath.read(json, "$.validationStatus")).isEqualTo("needs_review");
+
+            assertThat(dsl.fetchCount(Entries.TABLE, Entries.PROJECT_ID.eq(projectId))).isEqualTo(1);
+            UUID entryId = singleEntryId(projectId);
+            assertThat(dsl.fetchCount(LlmCalls.TABLE, LlmCalls.ENTRY_ID.eq(entryId))).isEqualTo(0);
+        } finally {
+            storage.clearFailures();
+        }
     }
 
     // AC-8: the provider call fails outright (after retries) - needs_review, no raw response to
