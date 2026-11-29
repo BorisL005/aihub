@@ -6,7 +6,10 @@
 Description=Run aihub-backup.service nightly
 
 [Timer]
-OnCalendar=*-*-* 03:00:00
+# Review finding: OnCalendar is evaluated against the node's local timezone unless a
+# zone is named explicitly - without "UTC" here, "03:00:00" means 03:00 node-local time,
+# not the 03:00 UTC this ticket/PR actually document.
+OnCalendar=*-*-* 03:00:00 UTC
 Persistent=true
 
 [Install]

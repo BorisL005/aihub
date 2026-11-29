@@ -92,7 +92,7 @@ jobs:
             "root@$STAGING_SERVER_IP:~/aihub/deploy/scripts/"
           ssh $SSH_OPTS "root@$STAGING_SERVER_IP" '
             set -euo pipefail
-            command -v aws >/dev/null 2>&1 || (apt-get update && apt-get install -y awscli)
+            command -v aws >/dev/null 2>&1 || (export DEBIAN_FRONTEND=noninteractive && apt-get update && apt-get install -y awscli)
             chmod +x ~/aihub/deploy/scripts/pg-backup.sh
             cp ~/aihub/deploy/scripts/aihub-backup.service /etc/systemd/system/aihub-backup.service
             cp ~/aihub/deploy/scripts/aihub-backup.timer /etc/systemd/system/aihub-backup.timer

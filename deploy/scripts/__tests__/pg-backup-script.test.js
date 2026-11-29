@@ -23,6 +23,33 @@ test('AC-S: pg_dump runs inside the db container via `compose exec`, never again
   assert.doesNotMatch(script, /psql\s+-h|pg_dump\s+-h|PGHOST=/, 'must not connect to db by host/port');
 });
 
+// AC-1/AC-3/AC-5 (review finding - a real bug this closes): docker-compose.yml's app
+// service has `image: ${IMAGE_TAG:?...}`, which compose resolves on EVERY subcommand
+// that loads the project, `exec` included - without IMAGE_TAG set, the whole invocation
+// aborts before pg_dump ever runs, and no prior version of this test would have caught
+// that (it only checked the exec command's own text, never what reaches it set to run).
+test('the docker compose invocation sets IMAGE_TAG itself, so `exec`\'s required-variable check cannot fail the job', () => {
+  const script = readScript();
+  assert.match(
+    script,
+    /IMAGE_TAG=.*\n\s*docker compose --project-directory/,
+    'IMAGE_TAG must be set (to any value - exec never reads it) on the same shell statement as the docker compose call'
+  );
+});
+
+// AC-2 (review finding - a real bug this closes): awscli refuses every S3 call without
+// a resolved region. R2 has no regions, but AWS_DEFAULT_REGION must still be set to
+// something - "auto" is this repo's own existing convention for an R2 call
+// (.github/workflows/receipt-eval.yml), not invented here.
+test('the R2 upload sets AWS_DEFAULT_REGION, which awscli requires even though R2 has no regions', () => {
+  const script = readScript();
+  assert.ok(script.includes('aws s3 cp'), 'must find the aws s3 cp invocation');
+  // Must be set on one of the (line-continued) statement's own preceding lines, not
+  // just present somewhere unrelated in the file.
+  const precedingLines = script.slice(0, script.indexOf('aws s3 cp')).split('\n').slice(-5).join('\n');
+  assert.match(precedingLines, /AWS_DEFAULT_REGION=auto/);
+});
+
 test('AC-3: pg_dump uses the compressed custom format (-Fc), no separate gzip step needed', () => {
   const script = readScript();
   assert.match(script, /pg_dump\s+-Fc\b/);
