@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.jayway.jsonpath.JsonPath;
 import dev.aihub.common.Tables.Entries;
+import dev.aihub.common.Tables.LlmCalls;
 import dev.aihub.common.Tables.MediaUploads;
 import dev.aihub.common.Tables.Projects;
 import dev.aihub.support.AbstractIntegrationTest;
@@ -54,9 +55,11 @@ class MediaCaptureIntegrationTest extends AbstractIntegrationTest {
                 .isEqualTo(userId);
     }
 
-    // AC-1
+    // AC-1 (KAN-5's claim mechanics) + AC-1 (KAN-6's extraction, now synchronous on the same
+    // request): a camera entry is claimed, then immediately extracted before the response - the
+    // client never observes a "pending" row it created itself through this endpoint.
     @Test
-    void createEntryStoresCameraSourceRowWithPendingStatusAfterUpload() {
+    void createEntryStoresCameraSourceRowAndExtractsItBeforeResponding() {
         String userId = uniqueUserId();
         UUID projectId = provisionProject(userId);
         String mediaRef = issueUploadUrl(userId);
@@ -71,8 +74,8 @@ class MediaCaptureIntegrationTest extends AbstractIntegrationTest {
                 .expectBody()
                 .jsonPath("$.id").exists()
                 .jsonPath("$.source").isEqualTo("camera")
-                .jsonPath("$.validationStatus").isEqualTo("pending")
-                .jsonPath("$.payload").exists();
+                .jsonPath("$.validationStatus").isEqualTo("extracted")
+                .jsonPath("$.payload.merchant").isEqualTo("Test Merchant");
 
         assertThat(dsl.fetchCount(Entries.TABLE, Entries.PROJECT_ID.eq(projectId))).isEqualTo(1);
         assertThat(dsl.fetchOne(MediaUploads.TABLE, MediaUploads.MEDIA_REF.eq(mediaRef)).get(MediaUploads.CLAIMED_AT))
@@ -105,7 +108,7 @@ class MediaCaptureIntegrationTest extends AbstractIntegrationTest {
                 .expectStatus().isOk()
                 .expectBody()
                 .jsonPath("$.items[0].id").isEqualTo(newEntryId)
-                .jsonPath("$.items[0].validationStatus").isEqualTo("pending");
+                .jsonPath("$.items[0].validationStatus").isEqualTo("extracted");
     }
 
     // AC-3
@@ -139,6 +142,52 @@ class MediaCaptureIntegrationTest extends AbstractIntegrationTest {
                 .jsonPath("$.id").isEqualTo(firstId);
 
         assertThat(dsl.fetchCount(Entries.TABLE, Entries.PROJECT_ID.eq(projectId))).isEqualTo(1);
+    }
+
+    // QA regression (KAN-6 double-submit): EntryService.createEntry returns early on an
+    // idempotent replay, before ever calling ReceiptExtractionService.extract - but nothing in
+    // the existing idempotency test (above, inherited from KAN-5) actually proves extraction
+    // itself does not re-run on the second request. A second synchronous vision-model call per
+    // retry would be a second real bill and - worse - a race that could flip an already
+    // `extracted` row back to `needs_review` depending on timing. This asserts the KAN-6-specific
+    // invariant directly: exactly one llm_calls row for the entry, no matter how many times the
+    // same idempotencyKey is replayed.
+    @Test
+    void repeatingTheSameIdempotencyKeyDoesNotRunExtractionASecondTime() {
+        String userId = uniqueUserId();
+        UUID projectId = provisionProject(userId);
+        String mediaRef = issueUploadUrl(userId);
+        storage.putObject(mediaRef, "image/jpeg", 1024);
+        String idempotencyKey = UUID.randomUUID().toString();
+        String requestBody = "{\"mediaRef\":\"" + mediaRef + "\",\"idempotencyKey\":\"" + idempotencyKey + "\"}";
+
+        byte[] firstBody = restTestClient.post().uri("/projects/{id}/entries", projectId)
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + TestJwtSupport.validToken(userId))
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(requestBody)
+                .exchange()
+                .expectStatus().isEqualTo(201)
+                .expectBody()
+                .returnResult()
+                .getResponseBody();
+        String firstId = JsonPath.read(new String(firstBody, StandardCharsets.UTF_8), "$.id");
+        UUID entryId = UUID.fromString(firstId);
+        assertThat(dsl.fetchCount(LlmCalls.TABLE, LlmCalls.ENTRY_ID.eq(entryId))).isEqualTo(1);
+
+        for (int i = 0; i < 3; i++) {
+            restTestClient.post().uri("/projects/{id}/entries", projectId)
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + TestJwtSupport.validToken(userId))
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(requestBody)
+                    .exchange()
+                    .expectStatus().isEqualTo(200)
+                    .expectBody()
+                    .jsonPath("$.id").isEqualTo(firstId)
+                    .jsonPath("$.validationStatus").isEqualTo("extracted");
+        }
+
+        assertThat(dsl.fetchCount(Entries.TABLE, Entries.PROJECT_ID.eq(projectId))).isEqualTo(1);
+        assertThat(dsl.fetchCount(LlmCalls.TABLE, LlmCalls.ENTRY_ID.eq(entryId))).isEqualTo(1);
     }
 
     // AC-4

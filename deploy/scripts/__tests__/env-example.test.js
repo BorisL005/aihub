@@ -20,6 +20,10 @@ const REQUIRED_KEYS = [
   'SPRING_DATASOURCE_URL',
   'SPRING_DATASOURCE_USERNAME',
   'SPRING_DATASOURCE_PASSWORD',
+  // KAN-6 review finding: every merge to develop auto-deploys to staging, and the app now
+  // requires this key at context-load time in every real environment (dev.aihub.llm.ModelRegistry)
+  // - missing it here would break the staging deploy, not just surface as a CI gap.
+  'OPENAI_API_KEY',
 ];
 
 function readEnvExample() {
