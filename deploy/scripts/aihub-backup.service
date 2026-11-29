@@ -1,0 +1,13 @@
+# KAN-13: runs pg-backup.sh once. Installed (and kept in sync) by
+# .github/workflows/deploy-staging.yml on every deploy, not only at node provisioning -
+# see that workflow for why cloud-init alone isn't enough to cover the node KAN-12
+# already provisioned.
+[Unit]
+Description=Nightly pg_dump of the AI Hub database to R2
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/root/aihub
+ExecStart=/root/aihub/deploy/scripts/pg-backup.sh

@@ -111,3 +111,33 @@ test('AC-6: the temporary private key file is removed after use', () => {
   const yaml = readWorkflow();
   assert.match(yaml, /rm\s+-f\s+.*staging_deploy_key/);
 });
+
+// KAN-13: the nightly backup job's unit files are synced and (re-)installed on every
+// deploy, not only via cloud-init at first provisioning - this is what makes it actually
+// start running on the node KAN-12 already created, not just future fresh nodes.
+test('KAN-13: syncs pg-backup.sh and both systemd unit files to the node', () => {
+  const yaml = readWorkflow();
+  assert.match(yaml, /deploy\/scripts\/pg-backup\.sh/);
+  assert.match(yaml, /deploy\/scripts\/aihub-backup\.service/);
+  assert.match(yaml, /deploy\/scripts\/aihub-backup\.timer/);
+});
+
+test('KAN-13: installs awscli idempotently rather than unconditionally re-installing on every deploy', () => {
+  const yaml = readWorkflow();
+  assert.match(yaml, /command -v aws/, 'must check for an existing aws binary before installing');
+});
+
+test('KAN-13: copies the unit files into /etc/systemd/system and enables the timer', () => {
+  const yaml = readWorkflow();
+  assert.match(yaml, /\/etc\/systemd\/system\/aihub-backup\.service/);
+  assert.match(yaml, /\/etc\/systemd\/system\/aihub-backup\.timer/);
+  assert.match(yaml, /systemctl daemon-reload/);
+  assert.match(yaml, /systemctl enable --now aihub-backup\.timer/);
+});
+
+test('KAN-13: the new backup-install step never touches deploy/.env either', () => {
+  const yaml = readWorkflow();
+  const stepMatch = yaml.match(/- name: Sync and install the nightly backup job[\s\S]*?(?=\n\s{2,6}- name:|\n*$)/);
+  assert.ok(stepMatch, 'workflow must have a "Sync and install the nightly backup job" step');
+  assert.doesNotMatch(stepMatch[0], /deploy\/\.env\b/);
+});
