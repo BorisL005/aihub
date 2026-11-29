@@ -22,6 +22,15 @@ test('AC-1: the timer fires the service nightly and is installed into timers.tar
   assert.match(timer, /^WantedBy=timers\.target\s*$/m);
 });
 
+// Round-2 review finding, regression guard (same pattern as cloud-init.test.js's rsync/
+// awscli guards): OnCalendar without an explicit zone is evaluated against the node's
+// local time, not the 03:00 UTC this ticket/PR document - this would have let that
+// silently regress again with no test noticing.
+test('AC-1 (regression): OnCalendar names UTC explicitly, not the node-local timezone', () => {
+  const timer = fs.readFileSync(TIMER_PATH, 'utf8');
+  assert.match(timer, /^OnCalendar=.*\bUTC\s*$/m, 'OnCalendar must name UTC explicitly');
+});
+
 test('AC-5: the timer is Persistent, so a run missed while the node was down still happens', () => {
   const timer = fs.readFileSync(TIMER_PATH, 'utf8');
   assert.match(timer, /^Persistent=true\s*$/m);
