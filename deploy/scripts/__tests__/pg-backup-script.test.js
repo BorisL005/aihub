@@ -52,7 +52,11 @@ before(() => {
   fs.writeFileSync(
     path.join(binDir, 'aws'),
     `#!/bin/sh\necho "AWS_DEFAULT_REGION=\${AWS_DEFAULT_REGION:-}" >> "${captureFile}"\n` +
-      `echo "AWS_ACCESS_KEY_ID_SET=\${AWS_ACCESS_KEY_ID:+yes}" >> "${captureFile}"\n`
+      `echo "AWS_ACCESS_KEY_ID_SET=\${AWS_ACCESS_KEY_ID:+yes}" >> "${captureFile}"\n` +
+      // $3 is the local dump file path in `aws s3 cp "$DUMP_FILE" "s3://..." --endpoint-url ...`
+      // - captured here (the trap's `rm -f` only fires after this stub returns) so the
+      // test can see the real permissions pg-backup.sh left the dump at, not a guess.
+      `echo "DUMP_MODE=$(stat -c %a "$3")" >> "${captureFile}"\n`
   );
   fs.chmodSync(path.join(binDir, 'docker'), 0o755);
   fs.chmodSync(path.join(binDir, 'aws'), 0o755);
@@ -86,6 +90,14 @@ test('executed for real: the R2 access key reaches the aws s3 cp call too (witho
   assert.match(capturedEnv, /^AWS_ACCESS_KEY_ID_SET=yes$/m);
 });
 
+// Independent review finding (Major): a plain `>` redirect into /tmp inherits whatever
+// umask the node happens to have - this is a full multi-tenant Postgres dump sitting at
+// a predictable path, not a scratch file. Asserted on the real file the script left
+// behind for the stub to see, not on the script's text.
+test('executed for real: the dump file is created owner-only (0600), not world-readable', () => {
+  assert.match(capturedEnv, /^DUMP_MODE=600$/m);
+});
+
 test('AC-1: the script exists and fails fast on any error (set -eu)', () => {
   const script = readScript();
   assert.match(script, /^#!\/bin\/sh/);
@@ -107,7 +119,27 @@ test('AC-3: pg_dump uses the compressed custom format (-Fc), no separate gzip st
 test('AC-2: uploads to R2_BACKUP_BUCKET, never the capture-media bucket, under a backups/ prefix', () => {
   const script = readScript();
   assert.match(script, /s3:\/\/\$\{?R2_BACKUP_BUCKET\}?\/backups\//);
-  assert.doesNotMatch(script, /\$\{?R2_BUCKET\}?/, 'must never write into the capture-media bucket variable');
+  // The `aws s3 cp` invocation itself (and everything on its own line) must only ever
+  // name R2_BACKUP_BUCKET - R2_BUCKET may appear elsewhere (the runtime distinctness
+  // guard below legitimately compares the two) but must never be the destination.
+  const uploadLine = script.match(/^\s*aws s3 cp.*$/m);
+  assert.ok(uploadLine, 'must find the aws s3 cp invocation');
+  assert.doesNotMatch(uploadLine[0], /\$\{?R2_BUCKET\}?/, 'the upload destination must never reference the capture-media bucket variable');
+});
+
+// Independent review finding (Major): the only guard keeping this job out of the
+// capture-media bucket lived in a test over deploy/.env.example, not in the script that
+// actually runs. The destination vars are sourced from the same deploy/.env an owner
+// could misconfigure; nothing short of a runtime check in the script itself catches that
+// before data goes to the wrong bucket.
+test('AC-2 (regression): the script itself refuses to run if R2_BACKUP_BUCKET is empty or equals R2_BUCKET', () => {
+  const script = readScript();
+  assert.match(script, /if\s*\[\s*-z\s*"\$R2_BACKUP_BUCKET"\s*\]/, 'must reject an empty (not just unset) R2_BACKUP_BUCKET');
+  assert.match(
+    script,
+    /if\s*\[\s*"\$R2_BACKUP_BUCKET"\s*=\s*"\$R2_BUCKET"\s*\]/,
+    'must compare R2_BACKUP_BUCKET against R2_BUCKET at runtime, not only in a doc test'
+  );
 });
 
 test('AC-5: the uploaded object key includes a timestamp, so consecutive runs never collide', () => {
@@ -121,12 +153,15 @@ test('AC-S: reuses the existing R2 credentials - no new credential variable intr
   assert.match(script, /\$R2_ACCESS_KEY_ID/);
   assert.match(script, /\$R2_SECRET_ACCESS_KEY/);
   assert.match(script, /\$R2_ENDPOINT/);
-  // Only R2_BACKUP_BUCKET is new (per the ticket); every other R2_* reference must be
-  // one of the three existing credential vars or the new bucket var - nothing else.
+  // Only R2_BACKUP_BUCKET is new (per the ticket). R2_BUCKET is the pre-existing
+  // capture-media bucket var, referenced only by the runtime distinctness guard
+  // (never as a credential and never as an upload destination - checked above) - every
+  // other R2_* reference must be one of the three existing credential vars or the bucket
+  // vars, nothing else.
   const r2Vars = new Set([...script.matchAll(/\bR2_[A-Z_]+\b/g)].map((m) => m[0]));
   assert.deepEqual(
     [...r2Vars].sort(),
-    ['R2_ACCESS_KEY_ID', 'R2_BACKUP_BUCKET', 'R2_ENDPOINT', 'R2_SECRET_ACCESS_KEY'].sort()
+    ['R2_ACCESS_KEY_ID', 'R2_BACKUP_BUCKET', 'R2_BUCKET', 'R2_ENDPOINT', 'R2_SECRET_ACCESS_KEY'].sort()
   );
 });
 

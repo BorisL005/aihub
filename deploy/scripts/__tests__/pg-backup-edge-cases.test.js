@@ -113,10 +113,11 @@ test('edge: deploy/.env value with an embedded unquoted space fails loud (comman
   }
 });
 
-test('edge: R2_BACKUP_BUCKET set but empty produces a malformed s3:// URI with no guard rejecting it', () => {
-  // set -u only checks "is this variable bound", not "is it non-empty". An
-  // owner typo leaving `R2_BACKUP_BUCKET=` in deploy/.env passes the
-  // unbound-variable check and reaches aws with a triple-slash URI.
+// Independent review finding (Major), now fixed: `set -u` only checks "is this variable
+// bound", not "is it non-empty" - an owner typo leaving `R2_BACKUP_BUCKET=` in
+// deploy/.env used to pass the unbound-variable check and reach aws with a triple-slash
+// URI. pg-backup.sh now has an explicit `-z` guard before anything is dumped.
+test('edge (fixed): R2_BACKUP_BUCKET set but empty fails fast - aws is never actually invoked', () => {
   const { tmpDir, binDir, captureFile } = makeFixture([
     'POSTGRES_USER=testuser',
     'POSTGRES_DB=testdb',
@@ -127,26 +128,19 @@ test('edge: R2_BACKUP_BUCKET set but empty produces a malformed s3:// URI with n
     '',
   ]);
   try {
-    // Real awscli would reject this bucket-less URI itself (network call) -
-    // our stub doesn't validate, so a successful stub run here demonstrates
-    // the script's own total lack of a guard, not that the upload would
-    // actually succeed against real R2.
-    runScript(tmpDir, binDir, {});
-    const captured = fs.readFileSync(captureFile, 'utf8');
-    assert.match(
-      captured,
-      /\[s3:\/\/\/backups\//,
-      'an empty R2_BACKUP_BUCKET reaches aws as a bucket-less s3:/// URI, uncaught by anything in this script'
-    );
+    assert.throws(() => runScript(tmpDir, binDir, {}), /./, 'script must exit non-zero on an empty R2_BACKUP_BUCKET');
+    const captured = fs.existsSync(captureFile) ? fs.readFileSync(captureFile, 'utf8') : '';
+    assert.equal(captured, '', 'aws must never run with an empty R2_BACKUP_BUCKET');
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
 
-test('edge: a CRLF line ending on the R2_BACKUP_BUCKET line carries a literal \\r into the uploaded S3 key', () => {
-  // Plausible real mistake: owner edits deploy/.env with a Windows-side
-  // editor/clipboard. No test anywhere in this PR exercises non-LF line
-  // endings in deploy/.env.
+// Independent review finding (Nit), now fixed: a CRLF-terminated line in deploy/.env
+// (plausible on an owner edit from a Windows-side editor/clipboard) used to leave a
+// literal \r inside the sourced value, landing silently inside the uploaded S3 key.
+// pg-backup.sh now strips \r from every value it sources before using any of them.
+test('edge (fixed): a CRLF line ending on the R2_BACKUP_BUCKET line no longer carries a literal \\r into the uploaded S3 key', () => {
   const { tmpDir, binDir, captureFile } = makeFixture([
     'POSTGRES_USER=testuser',
     'POSTGRES_DB=testdb',
@@ -165,14 +159,20 @@ test('edge: a CRLF line ending on the R2_BACKUP_BUCKET line carries a literal \\
     const captured = fs.readFileSync(captureFile, 'utf8');
     assert.match(
       captured,
-      /test-backup-bucket\r\/backups\//,
-      'the stray \\r from a CRLF-terminated line is not stripped and lands inside the S3 key the script constructs'
+      /\[s3:\/\/test-backup-bucket\/backups\//,
+      'the stray \\r must be stripped before the S3 key is constructed'
     );
+    assert.doesNotMatch(captured, /\r/, 'no captured aws argument may contain a stray carriage return');
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
 
+// Independent review finding (Major): this test still asserts the bug, unlike the two
+// above. Deliberate, not an oversight - QA filed this exact collision as KAN-16
+// ("Make pg-backup.sh's temp dump filename collision-proof") as a separate follow-up
+// ticket rather than folding a mktemp/PID-uniqueness fix into this PR, and this test is
+// the regression guard for THAT ticket to flip once it lands, not for this one.
 test('edge: two overlapping invocations in the same second clobber each other\'s dump via the shared /tmp path', () => {
   // AC-5's own test only proves consecutive NIGHTLY runs get distinct R2
   // keys (different TIMESTAMP). It says nothing about two invocations

@@ -4,8 +4,9 @@
 # already provisioned.
 [Unit]
 Description=Nightly pg_dump of the AI Hub database to R2
-After=docker.service
+After=docker.service network-online.target
 Requires=docker.service
+Wants=network-online.target
 
 [Service]
 Type=oneshot

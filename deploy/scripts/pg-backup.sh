@@ -14,6 +14,11 @@
 # backups/<timestamp>.pgdump - a fresh, distinct key every run, so no run ever overwrites a
 # previous night's dump.
 set -eu
+# Independent review finding (Major): the dump file is created via a plain `>` redirect
+# into world-readable /tmp with whatever the process umask leaves it at. Force owner-only
+# (0600) regardless of the node's default umask - this is a full multi-tenant Postgres
+# dump sitting at a predictable path, not a scratch file.
+umask 077
 
 # Review finding (Major, acknowledged not restructured): this sources deploy/.env - a
 # dotenv file meant for compose's env_file reading, which is more permissive about
@@ -24,6 +29,36 @@ set -eu
 # footgun to be aware of, not a believed injection vector.
 # shellcheck disable=SC1091
 . deploy/.env
+
+# Independent review finding (Major/Nit): a CRLF-terminated line in deploy/.env (e.g. an
+# owner edit from a Windows-side editor/clipboard) leaves a literal trailing \r inside the
+# sourced value - invisible in most viewers, but it rides straight into the S3 key this
+# script builds instead of failing loudly. Strip it from every value this script actually
+# uses, not only the one line a test happened to exercise.
+strip_cr() {
+  printf '%s' "$1" | tr -d '\r'
+}
+POSTGRES_USER=$(strip_cr "$POSTGRES_USER")
+POSTGRES_DB=$(strip_cr "$POSTGRES_DB")
+R2_ACCESS_KEY_ID=$(strip_cr "$R2_ACCESS_KEY_ID")
+R2_SECRET_ACCESS_KEY=$(strip_cr "$R2_SECRET_ACCESS_KEY")
+R2_ENDPOINT=$(strip_cr "$R2_ENDPOINT")
+R2_BUCKET=$(strip_cr "${R2_BUCKET:-}")
+R2_BACKUP_BUCKET=$(strip_cr "$R2_BACKUP_BUCKET")
+
+# Independent review finding (Major): the only guard keeping this job out of the
+# capture-media bucket lived in a test over deploy/.env.example, not in the script that
+# actually runs - and `set -u` only catches an UNSET R2_BACKUP_BUCKET, not an owner typo
+# leaving it blank, which would otherwise reach aws as a bucket-less s3:/// URI. Enforce
+# both here, loudly, before anything is dumped.
+if [ -z "$R2_BACKUP_BUCKET" ]; then
+  echo "pg-backup.sh: R2_BACKUP_BUCKET must not be empty" >&2
+  exit 1
+fi
+if [ "$R2_BACKUP_BUCKET" = "$R2_BUCKET" ]; then
+  echo "pg-backup.sh: R2_BACKUP_BUCKET must differ from R2_BUCKET (capture-media bucket)" >&2
+  exit 1
+fi
 
 TIMESTAMP=$(date -u +%Y%m%dT%H%M%SZ)
 DUMP_FILE="/tmp/aihub-backup-${TIMESTAMP}.pgdump"

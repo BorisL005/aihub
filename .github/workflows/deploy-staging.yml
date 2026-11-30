@@ -74,10 +74,22 @@ jobs:
           ssh $SSH_OPTS "root@$STAGING_SERVER_IP" "mkdir -p ~/aihub/deploy"
           rsync -az -e "ssh $SSH_OPTS" deploy/docker-compose.yml deploy/Caddyfile "root@$STAGING_SERVER_IP:~/aihub/deploy/"
 
+      - name: Deploy via docker compose
+        env:
+          STAGING_SERVER_IP: ${{ secrets.STAGING_SERVER_IP }}
+          IMAGE_TAG: ${{ env.IMAGE_TAG }}
+        run: |
+          set -euo pipefail
+          SSH_OPTS="-i $HOME/.ssh/staging_deploy_key -o UserKnownHostsFile=$HOME/.ssh/known_hosts"
+          ssh $SSH_OPTS "root@$STAGING_SERVER_IP" "IMAGE_TAG=$IMAGE_TAG docker compose --project-directory ~/aihub -f ~/aihub/deploy/docker-compose.yml pull && IMAGE_TAG=$IMAGE_TAG docker compose --project-directory ~/aihub -f ~/aihub/deploy/docker-compose.yml up -d"
+
       # KAN-13: syncs and (re-)installs the nightly pg_dump-to-R2 job on every deploy, not
       # only via cloud-init at first provisioning - the node KAN-12 already created needs
       # this too, and a plain file sync alone would not pick up a unit-file change or ever
-      # enable the timer on a node that predates this ticket.
+      # enable the timer on a node that predates this ticket. Independent review finding
+      # (Major): this step used to run BEFORE the app deploy, so an apt/systemd hiccup in
+      # a backup concern could fail the actual application deploy - it now runs after, so
+      # a problem here can never block or roll back the app.
       - name: Sync and install the nightly backup job
         env:
           STAGING_SERVER_IP: ${{ secrets.STAGING_SERVER_IP }}
@@ -99,15 +111,6 @@ jobs:
             systemctl daemon-reload
             systemctl enable --now aihub-backup.timer
           '
-
-      - name: Deploy via docker compose
-        env:
-          STAGING_SERVER_IP: ${{ secrets.STAGING_SERVER_IP }}
-          IMAGE_TAG: ${{ env.IMAGE_TAG }}
-        run: |
-          set -euo pipefail
-          SSH_OPTS="-i $HOME/.ssh/staging_deploy_key -o UserKnownHostsFile=$HOME/.ssh/known_hosts"
-          ssh $SSH_OPTS "root@$STAGING_SERVER_IP" "IMAGE_TAG=$IMAGE_TAG docker compose --project-directory ~/aihub -f ~/aihub/deploy/docker-compose.yml pull && IMAGE_TAG=$IMAGE_TAG docker compose --project-directory ~/aihub -f ~/aihub/deploy/docker-compose.yml up -d"
 
       - name: Clean up SSH key
         if: always()

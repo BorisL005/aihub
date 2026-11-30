@@ -12,14 +12,37 @@ test('AC-1: the service unit runs pg-backup.sh once, after Docker is up', () => 
   const unit = fs.readFileSync(SERVICE_PATH, 'utf8');
   assert.match(unit, /^Type=oneshot\s*$/m);
   assert.match(unit, /^ExecStart=.*\/pg-backup\.sh\s*$/m);
-  assert.match(unit, /^After=docker\.service\s*$/m);
+  assert.match(unit, /^After=docker\.service/m);
   assert.match(unit, /^Requires=docker\.service\s*$/m);
 });
 
-test('AC-1: the timer fires the service nightly and is installed into timers.target', () => {
+// Independent review finding (Major): `/^OnCalendar=/` passes just as happily on a
+// monthly or weekly timer as a nightly one - it asserts the directive exists, not the
+// cadence AC-1 is actually about. Pin the real shape: every day (`*-*-*`), a fixed
+// time, explicitly UTC.
+test('AC-1: the timer fires nightly - every day, a fixed time, explicitly UTC', () => {
   const timer = fs.readFileSync(TIMER_PATH, 'utf8');
-  assert.match(timer, /^OnCalendar=/m);
+  assert.match(
+    timer,
+    /^OnCalendar=\*-\*-\* \d{2}:\d{2}:\d{2} UTC\s*$/m,
+    'OnCalendar must name every day (*-*-*), a fixed HH:MM:SS, and UTC explicitly - not a weekly/monthly expression'
+  );
+});
+
+test('AC-1: the timer is installed into timers.target', () => {
+  const timer = fs.readFileSync(TIMER_PATH, 'utf8');
   assert.match(timer, /^WantedBy=timers\.target\s*$/m);
+});
+
+// Independent review finding (Nit): a Persistent=true catch-up run fired right at boot
+// can hit a not-yet-up network before docker ever gets a chance to matter - the service
+// can't retry (Restart= is unavailable on Type=oneshot run via a timer's catch-up), so
+// that night's dump is just lost. Wants (not Requires) network-online.target: best-effort
+// wait, not a hard failure if the target itself can't be reached.
+test('AC-1 (regression): waits for the network before a boot catch-up run can fire', () => {
+  const unit = fs.readFileSync(SERVICE_PATH, 'utf8');
+  assert.match(unit, /^After=.*\bnetwork-online\.target\b/m, 'must order After= network-online.target');
+  assert.match(unit, /^Wants=network-online\.target\s*$/m, 'must Want (not Require) network-online.target');
 });
 
 // Round-2 review finding, regression guard (same pattern as cloud-init.test.js's rsync/

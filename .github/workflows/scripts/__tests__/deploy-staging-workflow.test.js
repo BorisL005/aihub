@@ -135,6 +135,18 @@ test('KAN-13: copies the unit files into /etc/systemd/system and enables the tim
   assert.match(yaml, /systemctl enable --now aihub-backup\.timer/);
 });
 
+// Independent review finding (Major): the backup-install step used to run before the app
+// deploy step, so an apt/systemd hiccup in a backup concern could fail the actual
+// application deploy. It must run after, so a backup-install problem can never block it.
+test('KAN-13: the backup-install step runs after the app deploy step, never before', () => {
+  const yaml = readWorkflow();
+  const deployIndex = yaml.indexOf('- name: Deploy via docker compose');
+  const backupIndex = yaml.indexOf('- name: Sync and install the nightly backup job');
+  assert.ok(deployIndex !== -1, 'must find the "Deploy via docker compose" step');
+  assert.ok(backupIndex !== -1, 'must find the "Sync and install the nightly backup job" step');
+  assert.ok(backupIndex > deployIndex, 'backup install must come after the app deploy, not before');
+});
+
 test('KAN-13: the new backup-install step never touches deploy/.env either', () => {
   const yaml = readWorkflow();
   const stepMatch = yaml.match(/- name: Sync and install the nightly backup job[\s\S]*?(?=\n\s{2,6}- name:|\n*$)/);
