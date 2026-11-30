@@ -24,6 +24,9 @@ const REQUIRED_KEYS = [
   // requires this key at context-load time in every real environment (dev.aihub.llm.ModelRegistry)
   // - missing it here would break the staging deploy, not just surface as a CI gap.
   'OPENAI_API_KEY',
+  // AC-2: the nightly backup's destination bucket - deliberately a distinct name from
+  // R2_BUCKET (capture media), never the same bucket.
+  'R2_BACKUP_BUCKET',
 ];
 
 function readEnvExample() {
@@ -36,6 +39,15 @@ test('AC-4: deploy/.env.example is committed and documents every required key', 
   for (const key of REQUIRED_KEYS) {
     assert.match(doc, new RegExp(`^${key}=`, 'm'), `missing required key: ${key}`);
   }
+});
+
+test('AC-2: R2_BACKUP_BUCKET is documented as a distinct bucket from R2_BUCKET', () => {
+  const doc = readEnvExample();
+  const backupBucket = doc.match(/^R2_BACKUP_BUCKET=(\S+)/m);
+  const mediaBucket = doc.match(/^R2_BUCKET=(\S+)/m);
+  assert.ok(backupBucket, 'R2_BACKUP_BUCKET must be set');
+  assert.ok(mediaBucket, 'R2_BUCKET must be set');
+  assert.notEqual(backupBucket[1], mediaBucket[1], 'backups must never target the capture-media bucket');
 });
 
 test('AC-4: no real secret values - only placeholders', () => {

@@ -1,0 +1,16 @@
+# KAN-13: fires aihub-backup.service once a night. Persistent=true means a run missed
+# while the node was down (reboot, downtime) still happens once the node is back, rather
+# than silently waiting for the next scheduled time - AC-5 depends on actually getting a
+# dump most nights, not on an exact wall-clock time.
+[Unit]
+Description=Run aihub-backup.service nightly
+
+[Timer]
+# Review finding: OnCalendar is evaluated against the node's local timezone unless a
+# zone is named explicitly - without "UTC" here, "03:00:00" means 03:00 node-local time,
+# not the 03:00 UTC this ticket/PR actually document.
+OnCalendar=*-*-* 03:00:00 UTC
+Persistent=true
+
+[Install]
+WantedBy=timers.target
