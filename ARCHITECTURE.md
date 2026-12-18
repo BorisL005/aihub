@@ -35,7 +35,7 @@ client uploads media to object storage → calls the API with media_ref + projec
 | DB access | jOOQ + Flyway | Not JPA/Hibernate — jsonb payloads are far more ergonomic via jOOQ. |
 | Database | PostgreSQL 17 + pgvector, JSONB + GIN | One database for everything, including vectors and the LLM call log. |
 | LLM | Spring AI 2.0 (GA June 2026) | Provider-agnostic ChatModel. Fresh GA — little community material; agents should rely on official docs. MCP support in core — the path to the tool-loop. |
-| Models | Receipt extraction: GPT-5 Mini or Gemini Flash (vision). Router: cheapest text model. Trainer tool-loop: the $2-input tier (Sonnet 5 / GPT-5.6 Terra / Gemini 3.1 Pro). | Budget ~$2–5/mo. Provider is configuration, not code. |
+| Models | Receipt extraction: GPT-6 Luna or Gemini Flash (vision; GPT-6 Luna replaced GPT-5 Mini, which OpenAI shut down on 2026-12-11). Router: cheapest text model. Trainer tool-loop: the $2-input tier (Sonnet 5 / GPT-5.6 Terra / Gemini 3.1 Pro). | Budget ~$2–5/mo. Provider is configuration, not code. |
 | Transcription | Whisper API or Deepgram over HTTP | On-device models are noticeably worse for Russian. |
 | Embeddings | text-embedding-3-small or Voyage | Notes only. |
 | Auth | Auth0 (free tier) + Spring Security 7 (resource server, JWT validation) | We do not write our own auth. EVERY data query filters by user_id — there is no RLS, this is a code-level obligation (skill + tests). |
