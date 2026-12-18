@@ -18,7 +18,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
-const DEFAULT_MODEL = 'gpt-5-mini';
+const DEFAULT_MODEL = 'gpt-6-luna';
 const OPENAI_API_URL = 'https://api.openai.com/v1/chat/completions';
 // Mirrors backend/src/main/resources/prompts/receipt_extraction/v1.st exactly - this script reads
 // that same file rather than duplicating the prompt text (spring-conventions: no prompt text as
