@@ -1,0 +1,104 @@
+{
+  "artboards": [
+    {
+      "file": "QueueEntry.dc.html",
+      "title": "01 \u00b7 Receipts list, entry points",
+      "x": 0,
+      "y": 0,
+      "w": 390,
+      "h": 844
+    },
+    {
+      "file": "QueuePopulated.dc.html",
+      "title": "02 \u00b7 Queue, populated",
+      "x": 450,
+      "y": 0,
+      "w": 390,
+      "h": 844
+    },
+    {
+      "file": "QueueEmpty.dc.html",
+      "title": "03 \u00b7 Queue, empty",
+      "x": 900,
+      "y": 0,
+      "w": 390,
+      "h": 844
+    },
+    {
+      "file": "DetailLoading.dc.html",
+      "title": "04 \u00b7 Detail, loading",
+      "x": 1350,
+      "y": 0,
+      "w": 390,
+      "h": 844
+    },
+    {
+      "file": "Detail.dc.html",
+      "title": "05 \u00b7 Detail, photo + form",
+      "x": 1800,
+      "y": 0,
+      "w": 390,
+      "h": 844
+    },
+    {
+      "file": "PhotoZoom.dc.html",
+      "title": "06 \u00b7 Photo, zoomed",
+      "x": 2250,
+      "y": 0,
+      "w": 390,
+      "h": 844
+    },
+    {
+      "file": "DetailErrors.dc.html",
+      "title": "07 \u00b7 Detail, field errors",
+      "x": 2700,
+      "y": 0,
+      "w": 390,
+      "h": 844
+    },
+    {
+      "file": "DetailSaving.dc.html",
+      "title": "08 \u00b7 Detail, saving",
+      "x": 3150,
+      "y": 0,
+      "w": 390,
+      "h": 844
+    },
+    {
+      "file": "DetailSaveFailed.dc.html",
+      "title": "09 \u00b7 Detail, save failed",
+      "x": 3600,
+      "y": 0,
+      "w": 390,
+      "h": 844
+    },
+    {
+      "file": "DetailPhotoError.dc.html",
+      "title": "10 \u00b7 Detail, photo failed",
+      "x": 4050,
+      "y": 0,
+      "w": 390,
+      "h": 844
+    },
+    {
+      "file": "QueueSaved.dc.html",
+      "title": "11 \u00b7 Queue, after save",
+      "x": 4500,
+      "y": 0,
+      "w": 390,
+      "h": 844
+    }
+  ],
+  "annotations": [
+    {
+      "id": "read-me",
+      "x": 0,
+      "y": -230,
+      "w": 560,
+      "text": "KAN-7 \u2014 review queue and receipt confirmation (slice 4/4). Baseline inherited from design/DESIGN-SYSTEM.md. New primitives: text field, segmented choice, queue banner, Checked badge (see DESIGN-SYSTEM.md section 5)."
+    }
+  ],
+  "launch": {
+    "view": "canvas"
+  }
+}
