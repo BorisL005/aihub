@@ -1,0 +1,120 @@
+{
+  "artboards": [
+    {
+      "file": "QueueEntry.dc.html",
+      "title": "01 \u00b7 Receipts list, entry points",
+      "x": 0,
+      "y": 0,
+      "w": 390,
+      "h": 844
+    },
+    {
+      "file": "QueuePopulated.dc.html",
+      "title": "02 \u00b7 Queue, populated",
+      "x": 450,
+      "y": 0,
+      "w": 390,
+      "h": 844
+    },
+    {
+      "file": "QueueEmpty.dc.html",
+      "title": "03 \u00b7 Queue, empty",
+      "x": 900,
+      "y": 0,
+      "w": 390,
+      "h": 844
+    },
+    {
+      "file": "DetailLoading.dc.html",
+      "title": "04 \u00b7 Detail, loading",
+      "x": 1350,
+      "y": 0,
+      "w": 390,
+      "h": 844
+    },
+    {
+      "file": "Detail.dc.html",
+      "title": "05 \u00b7 Detail, photo + form",
+      "x": 1800,
+      "y": 0,
+      "w": 390,
+      "h": 844
+    },
+    {
+      "file": "DetailScrolled.dc.html",
+      "title": "05b \u00b7 Detail, scrolled to end",
+      "x": 2250,
+      "y": 0,
+      "w": 390,
+      "h": 844
+    },
+    {
+      "file": "PhotoZoom.dc.html",
+      "title": "06 \u00b7 Photo, zoomed",
+      "x": 2700,
+      "y": 0,
+      "w": 390,
+      "h": 844
+    },
+    {
+      "file": "DetailErrors.dc.html",
+      "title": "07 \u00b7 Detail, field errors",
+      "x": 3150,
+      "y": 0,
+      "w": 390,
+      "h": 844
+    },
+    {
+      "file": "DetailErrorsScrolled.dc.html",
+      "title": "07b \u00b7 Field errors, scrolled to end",
+      "x": 3600,
+      "y": 0,
+      "w": 390,
+      "h": 844
+    },
+    {
+      "file": "DetailSaving.dc.html",
+      "title": "08 \u00b7 Detail, saving",
+      "x": 4050,
+      "y": 0,
+      "w": 390,
+      "h": 844
+    },
+    {
+      "file": "DetailSaveFailed.dc.html",
+      "title": "09 \u00b7 Detail, save failed",
+      "x": 4500,
+      "y": 0,
+      "w": 390,
+      "h": 844
+    },
+    {
+      "file": "DetailPhotoError.dc.html",
+      "title": "10 \u00b7 Detail, photo failed",
+      "x": 4950,
+      "y": 0,
+      "w": 390,
+      "h": 844
+    },
+    {
+      "file": "QueueSaved.dc.html",
+      "title": "11 \u00b7 Queue, after save",
+      "x": 5400,
+      "y": 0,
+      "w": 390,
+      "h": 844
+    }
+  ],
+  "annotations": [
+    {
+      "id": "read-me",
+      "x": 0,
+      "y": -230,
+      "w": 560,
+      "text": "KAN-7 \u2014 review queue and receipt confirmation (slice 4/4). Baseline inherited from design/DESIGN-SYSTEM.md. New primitives: text field, segmented choice, queue banner, Checked badge.\n\nThe detail form scrolls under the pinned Save button. 05b and 07b show it scrolled to the end so Paid with and Items on the receipt are visible in full.\n\nSample data: 6 receipts, 3 need a check (Orlen, Biedronka, one unnamed). Save on Biedronka leaves 2."
+    }
+  ],
+  "launch": {
+    "view": "canvas"
+  }
+}
