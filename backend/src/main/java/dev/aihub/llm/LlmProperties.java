@@ -5,7 +5,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 
 /**
  * Maps the logical model names stored in {@code project_types} (e.g. {@code "vision-cheap"}) to
- * a concrete provider model id (e.g. {@code "gpt-6.1-terra"}). Changing which model a logical name
+ * a concrete provider model id (e.g. {@code "gpt-6-luna"}). Changing which model a logical name
  * resolves to is a configuration change (env var), never a code change - ARCHITECTURE.md: "Model
  * experiments = editing a DB row", and the DB row only ever names the logical tier.
  *

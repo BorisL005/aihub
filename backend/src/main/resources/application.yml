@@ -49,14 +49,15 @@ media:
 # in code (ARCHITECTURE.md: "Model experiments = editing a DB row" pairs with "which concrete
 # model a tier means is config"). ARCHITECTURE.md's model table names "GPT-5 Mini or Gemini Flash"
 # for vision; GPT-5 Mini was picked for v1 as the OpenAI starter is already wired. OpenAI shut
-# gpt-5-mini down on 2026-12-11 (every call returns 404 model_not_found); gpt-6.1-terra is the
-# replacement OpenAI lists for it, and the receipt eval gate re-verifies the prompt+model pairing
-# on every PR. Keep evals/extraction/receipts/scripts/extractor-openai.js DEFAULT_MODEL equal to
-# this value. Override via AIHUB_LLM_MODELS_VISION_CHEAP without a redeploy.
+# gpt-5-mini down on 2026-12-11 (every call returns 404 model_not_found). OpenAI lists
+# gpt-6.1-terra ($1/$5 per 1M tokens) as its replacement; the owner chose the cheaper gpt-6-luna
+# ($0.10/$0.50, image input) instead, and the receipt eval gate re-verifies the prompt+model
+# pairing on every PR. Keep evals/extraction/receipts/scripts/extractor-openai.js DEFAULT_MODEL
+# equal to this value. Override via AIHUB_LLM_MODELS_VISION_CHEAP without a redeploy.
 # Only vision-cheap is configured - this ticket
 # never resolves text-cheap (review finding: config ahead of its own ticket); the trainer/router
 # ticket that first calls ModelRegistry for an answer model adds it then.
 aihub:
   llm:
     models:
-      vision-cheap: gpt-6.1-terra
+      vision-cheap: gpt-6-luna
