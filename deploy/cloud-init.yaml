@@ -13,6 +13,10 @@ packages:
   - curl
   - gnupg
   - rsync
+  # KAN-13: pg-backup.sh needs `aws` to upload a dump to R2. Installed here too (not
+  # only idempotently by deploy-staging.yml) so a *fresh* node has it ready before the
+  # first deploy ever runs, the same reasoning docker-ce/rsync are already here for.
+  - awscli
 
 runcmd:
   - install -m 0755 -d /etc/apt/keyrings

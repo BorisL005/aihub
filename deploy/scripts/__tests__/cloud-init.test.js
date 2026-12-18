@@ -46,6 +46,16 @@ test('AC-1 (regression): rsync is installed - the deploy workflow syncs compose 
   assert.match(packagesBlock[1], /^\s*-\s*rsync\s*$/m, 'packages: must include rsync');
 });
 
+// KAN-13 (review finding, same guard pattern as rsync above): a fresh node needs `aws`
+// ready before pg-backup.sh's first scheduled run, not only via deploy-staging.yml's
+// idempotent install (which only runs when a deploy actually happens).
+test('KAN-13: awscli is installed - pg-backup.sh needs `aws` to upload to R2', () => {
+  const doc = readCloudInit();
+  const packagesBlock = doc.match(/^packages:\n([\s\S]*?)\n(?:runcmd:|$)/m);
+  assert.ok(packagesBlock, 'cloud-init must declare a packages: list');
+  assert.match(packagesBlock[1], /^\s*-\s*awscli\s*$/m, 'packages: must include awscli');
+});
+
 test('AC-1 (regression): the Docker apt repo is derived from /etc/os-release, not hardcoded to ubuntu', () => {
   const doc = readCloudInit();
   assert.doesNotMatch(

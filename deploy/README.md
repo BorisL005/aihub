@@ -12,7 +12,8 @@ The entire IaC (ARCHITECTURE.md §2), provisioned by KAN-12:
   itself is never committed and the deploy workflow (`.github/workflows/deploy-staging.yml`)
   never syncs or overwrites it.
 - `scripts/` - static checks against the files above (`node --test`), run in CI by
-  `.github/workflows/deploy-config-test.yml`.
+  `.github/workflows/deploy-config-test.yml`. Also home to the nightly backup job
+  itself (KAN-13): `pg-backup.sh`, `aihub-backup.service`, `aihub-backup.timer`.
 
 ## First-time server setup (manual, owner-only)
 
@@ -24,6 +25,32 @@ be pushed from CI).
 
 The staging hostname is `api.pi-console.org` - see below, this differs from the
 `staging.aihub.dev` placeholder still sitting in `r2-cors.json` and `api/openapi.yaml`.
+
+## Nightly Postgres backup (KAN-13)
+
+`pg-backup.sh` runs inside `aihub-backup.service` (a oneshot systemd unit), fired nightly
+by `aihub-backup.timer` (`03:00 UTC`, `Persistent=true` so a run missed while the node was
+down still happens on next boot). It `pg_dump -Fc`s the `db` service's database via
+`docker compose exec` (never against a published port - `db` has none) and uploads the
+result to `s3://$R2_BACKUP_BUCKET/backups/<timestamp>.pgdump` using the same
+`R2_ACCESS_KEY_ID`/`R2_SECRET_ACCESS_KEY`/`R2_ENDPOINT` credentials already governing
+capture media - a different bucket on the same account, not a new credential.
+
+`.github/workflows/deploy-staging.yml` syncs the script and both unit files and
+(re-)installs them (`systemctl daemon-reload && systemctl enable --now
+aihub-backup.timer`) on **every** deploy, not only via `cloud-init` at first
+provisioning - this is what makes the job actually start running on the node KAN-12
+already created, not only on a future fresh one. A failed run shows up as a failed
+systemd unit (`systemctl status aihub-backup.service`, `journalctl -u
+aihub-backup.service`) - there is no additional alerting (see KAN-13's Out of scope).
+
+**Owner action, once:** create the `R2_BACKUP_BUCKET` bucket in the Cloudflare R2
+dashboard (same account as the existing `R2_BUCKET`) and confirm the existing API token
+has access to it - same manual, outside-of-code step as the Hetzner snapshot half of
+this ticket's backup story. The bucket is private by default (R2's default, same as
+every other bucket this project uses) - nothing in this repo requests public access for
+it, unlike `r2-cors.json`, which exists only because capture uploads need browser CORS
+and this job never touches a browser.
 
 ## r2-cors.json
 
