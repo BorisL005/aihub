@@ -178,7 +178,7 @@ const noTotal = `<span style="font-size: 13px; color: ${T.inkMuted};">No total</
 
 // New primitive: text field. Label above (Label style), 48 tall input, control radius, 1px --line-strong.
 // Error: 1px --danger border (2px via inset shadow is NOT used - border only), message 13 in --danger below.
-const field = ({ label, value, placeholder, error, hint, flex, suffix, disabled }) => `<div style="display: flex; flex-direction: column; gap: 6px; ${flex ? `flex: ${flex}; min-width: 0;` : ''} ${disabled ? 'opacity: 0.5;' : ''}">
+const field = ({ label, value, placeholder, error, hint, flex, suffix, disabled }) => `<div style="flex-shrink: 0; display: flex; flex-direction: column; gap: 6px; ${flex ? `flex: ${flex}; min-width: 0;` : ''} ${disabled ? 'opacity: 0.5;' : ''}">
     <div style="font-size: 13px; line-height: 18px; color: ${T.inkMuted};">${label}</div>
     <div style="display: flex; align-items: center; height: 48px; padding: 0 12px; border-radius: ${R_CTRL}px; background: ${T.surface}; border: 1px solid ${error ? T.danger : T.lineStrong};">
       <div style="flex-grow: 1; font-size: 16px; ${NUM} color: ${value ? T.ink : T.inkFaint};">${value || placeholder || ''}</div>
@@ -189,7 +189,7 @@ const field = ({ label, value, placeholder, error, hint, flex, suffix, disabled 
 
 // New primitive: segmented choice for enum fields (payment_method). 44 tall cells, control radius,
 // selected = 2px ink border + 600 weight; no accent, no fill.
-const segmented = (label, opts, sel, disabled) => `<div style="display: flex; flex-direction: column; gap: 6px; ${disabled ? 'opacity: 0.5;' : ''}">
+const segmented = (label, opts, sel, disabled) => `<div style="flex-shrink: 0; display: flex; flex-direction: column; gap: 6px; ${disabled ? 'opacity: 0.5;' : ''}">
     <div style="font-size: 13px; line-height: 18px; color: ${T.inkMuted};">${label}</div>
     <div style="display: flex; gap: 8px;">${opts.map(o => `<div style="flex: 1; height: 44px; display: flex; align-items: center; justify-content: center; border-radius: ${R_CTRL}px; background: ${T.surface}; font-size: 15px; ${o === sel ? `font-weight: 600; color: ${T.ink}; border: 2px solid ${T.ink};` : `color: ${T.inkMuted}; border: 1px solid ${T.lineStrong};`}">${o}</div>`).join('')}</div>
   </div>`;
@@ -218,10 +218,10 @@ const photoPane = (state) => {
     </div>`;
 };
 
-const lineItems = (n) => `<div style="display: flex; align-items: center; justify-content: space-between; height: 44px; padding: 0 12px; border-radius: ${R_CTRL}px; background: ${T.sunk};">
+const lineItems = (n) => `<div style="flex-shrink: 0; display: flex; align-items: center; justify-content: space-between; height: 44px; padding: 0 12px; border-radius: ${R_CTRL}px; background: ${T.sunk};">
     <div style="font-size: 15px; color: ${T.ink};">Items on the receipt</div><div style="font-size: 15px; color: ${T.inkMuted}; ${NUM}">${n}</div></div>`;
 
-const detail = ({ photo = 'ok', form = {}, bar, banner: bn, dim, spec: sp, title = 'Needs a check', overlay = '' }) => {
+const detail = ({ scroll = 0, photo = 'ok', form = {}, bar, banner: bn, dim, spec: sp, title = 'Needs a check', overlay = '' }) => {
   const f = Object.assign({ merchant: 'Biedronka', date: '31 Aug 2026', total: '', cur: 'PLN', tax: '', pay: 'Card' }, form);
   const loading = photo === 'loading' && form.__loading;
   return wrap(phone(`
@@ -231,25 +231,26 @@ ${topInset}
   <div style="font-size: 13px; color: ${T.inkMuted}; ${NUM}">31 Aug, 19:22</div>
 </div>
 ${photoPane(photo)}
-<div style="flex-grow: 1; overflow: hidden; display: flex; flex-direction: column; gap: 16px; padding: 16px ${GUT}px 0; background: ${T.surface};">
+<div style="flex: 1 1 0; min-height: 0; overflow: hidden; background: ${T.surface}; padding: 0 ${GUT}px;">
+<div style="display: flex; flex-direction: column; gap: 16px; padding: 16px 0 24px; margin-top: -${scroll}px;">
   ${bn || ''}
   ${loading ? [0,1,2,3].map(() => `<div style="display: flex; flex-direction: column; gap: 6px;"><div class="sk" style="width: 72px; height: 12px; border-radius: ${R_CTRL}px; background: ${T.sunk};"></div><div class="sk" style="height: 48px; border-radius: ${R_CTRL}px; background: ${T.sunk};"></div></div>`).join('') : `
   ${field({ label: 'Store', value: f.merchant, error: f.eMerchant, disabled: dim })}
   ${field({ label: 'Date', value: f.date, error: f.eDate, disabled: dim })}
-  <div style="display: flex; gap: 12px;">
+  <div style="flex-shrink: 0; display: flex; gap: 12px;">
     ${field({ label: 'Total', value: f.total, placeholder: '0.00', error: f.eTotal, flex: 2, disabled: dim, hint: f.total || f.eTotal ? '' : 'We couldn&#39;t read this one' })}
     ${field({ label: 'Currency', value: f.cur, error: f.eCur, flex: 1, disabled: dim })}
   </div>
   ${field({ label: 'Tax (optional)', value: f.tax, placeholder: '0.00', error: f.eTax, disabled: dim })}
   ${segmented('Paid with', ['Card', 'Cash', 'Other'], f.pay, dim)}
   ${lineItems(4)}`}
-</div>
+</div></div>
 <div style="flex-shrink: 0; padding: 10px ${GUT}px 0; background: ${T.bg}; border-top: 1px solid ${T.line}; display: flex; flex-direction: column; gap: 10px;">
   ${bar}
 </div>
 ${bottomInset}
 ${overlay}
-${spec(sp)}
+${spec(sp + (scroll ? ' · scrolled to the end of the form' : ' · form scrolls under the pinned Save button'))}
 `), W, H, `
     @keyframes sk-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
     .sk { animation: sk-pulse 1.1s ease-in-out infinite; }
@@ -276,6 +277,7 @@ ${screenTitle('Receipts', '6 receipts')}
 ${queueBanner(3)}
 <div style="flex-grow: 1; overflow: hidden; background: ${T.surface}; border-top: 1px solid ${T.line};">
   ${q('Receipt', 'Today, 14:32', badge('pending'))}
+  ${q('Orlen', 'Today, 08:03', badge('review'))}
   ${q('Receipt', 'Yesterday, 18:44', badge('review'))}
   ${q('Żabka', 'Yesterday, 12:10', amount('18.40'))}
   ${q('Biedronka', '31 Aug, 19:22', badge('review'))}
@@ -283,7 +285,7 @@ ${queueBanner(3)}
 </div>
 <div style="flex-shrink: 0; padding: 10px ${GUT}px 0; background: ${T.bg}; border-top: 1px solid ${T.line};">${btnPrimary('Capture receipt', icon.camera('#ffffff', 20))}</div>
 ${bottomInset}
-${spec('Entry points · banner opens the queue · a "Needs a check" row opens that receipt directly')}
+${spec('Entry points · 6 receipts, newest first, 3 need a check = banner count · banner opens the queue · a "Needs a check" row opens that receipt directly')}
 `));
 
 files['QueuePopulated.dc.html'] = queueScreen(`
@@ -331,6 +333,12 @@ files['DetailSaveFailed.dc.html'] = detail({ form: { total: '48.20', tax: '9.01'
 
 files['DetailPhotoError.dc.html'] = detail({ photo: 'error', form: { total: '48.20', tax: '9.01' }, bar: btnPrimary('Save receipt'),
   spec: 'AC-7 / AC-8 · photo failed or link expired · Try again fetches a fresh link · form stays usable' });
+
+files['DetailScrolled.dc.html'] = detail({ scroll: 52, form: { total: '48.20', tax: '9.01' }, bar: btnPrimary('Save receipt'), spec: 'AC-2 · Paid with and Items on the receipt, in full' });
+files['DetailErrorsScrolled.dc.html'] = detail({ scroll: 240,
+  form: { date: '31 Augst 2026', eDate: 'Couldn&#39;t read this date. Use a date like 31 Aug 2026.', total: '', eTotal: 'Enter the total.', tax: '-3.20', eTax: 'Can&#39;t be below 0.' },
+  banner: banner('warn', '3 fields need fixing', 'Fix the fields marked below, then save again.'),
+  bar: btnPrimary('Save receipt'), spec: 'AC-4 · errors, rows below the fold shown in full' });
 
 files['PhotoZoom.dc.html'] = wrap(`<div style="width: ${W}px; height: ${H}px; background: ${T.chrome}; position: relative; overflow: hidden; display: flex; flex-direction: column;">
   ${topInset}
