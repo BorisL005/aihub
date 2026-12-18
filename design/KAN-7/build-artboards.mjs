@@ -36,7 +36,7 @@ const T = {
 };
 
 const FONT = "'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', sans-serif";
-const NUM = 'font-variant-numeric: tabular-nums; font-feature-settings: "tnum" 1;';
+const NUM = 'font-variant-numeric: tabular-nums; ';
 
 const R_CTRL = 6;
 const R_CARD = 12;
@@ -221,7 +221,8 @@ const photoPane = (state) => {
 const lineItems = (n) => `<div style="flex-shrink: 0; display: flex; align-items: center; justify-content: space-between; height: 44px; padding: 0 12px; border-radius: ${R_CTRL}px; background: ${T.sunk};">
     <div style="font-size: 15px; color: ${T.ink};">Items on the receipt</div><div style="font-size: 15px; color: ${T.inkMuted}; ${NUM}">${n}</div></div>`;
 
-const detail = ({ scroll = 0, photo = 'ok', form = {}, bar, banner: bn, dim, spec: sp, title = 'Needs a check', overlay = '' }) => {
+// `scrolled` pins the form content to the bottom of its viewport, i.e. scrolled to the end.
+const detail = ({ scrolled = false, photo = 'ok', form = {}, bar, banner: bn, dim, spec: sp, title = 'Needs a check', overlay = '' }) => {
   const f = Object.assign({ merchant: 'Biedronka', date: '31 Aug 2026', total: '', cur: 'PLN', tax: '', pay: 'Card' }, form);
   const loading = photo === 'loading' && form.__loading;
   return wrap(phone(`
@@ -231,8 +232,8 @@ ${topInset}
   <div style="font-size: 13px; color: ${T.inkMuted}; ${NUM}">31 Aug, 19:22</div>
 </div>
 ${photoPane(photo)}
-<div style="flex: 1 1 0; min-height: 0; overflow: hidden; background: ${T.surface}; padding: 0 ${GUT}px;">
-<div style="display: flex; flex-direction: column; gap: 16px; padding: 16px 0 24px; margin-top: -${scroll}px;">
+<div style="flex: 1 1 0; min-height: 0; overflow: hidden; background: ${T.surface}; padding: 0 ${GUT}px; display: flex; flex-direction: column; justify-content: ${scrolled ? 'flex-end' : 'flex-start'};">
+<div style="flex-shrink: 0; display: flex; flex-direction: column; gap: 16px; padding: 16px 0 24px;">
   ${bn || ''}
   ${loading ? [0,1,2,3].map(() => `<div style="display: flex; flex-direction: column; gap: 6px;"><div class="sk" style="width: 72px; height: 12px; border-radius: ${R_CTRL}px; background: ${T.sunk};"></div><div class="sk" style="height: 48px; border-radius: ${R_CTRL}px; background: ${T.sunk};"></div></div>`).join('') : `
   ${field({ label: 'Store', value: f.merchant, error: f.eMerchant, disabled: dim })}
@@ -250,7 +251,7 @@ ${photoPane(photo)}
 </div>
 ${bottomInset}
 ${overlay}
-${spec(sp + (scroll ? ' · scrolled to the end of the form' : ' · form scrolls under the pinned Save button'))}
+${spec(sp + (scrolled ? ' · scrolled to the end of the form' : ' · form scrolls under the pinned Save button'))}
 `), W, H, `
     @keyframes sk-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
     .sk { animation: sk-pulse 1.1s ease-in-out infinite; }
@@ -334,8 +335,8 @@ files['DetailSaveFailed.dc.html'] = detail({ form: { total: '48.20', tax: '9.01'
 files['DetailPhotoError.dc.html'] = detail({ photo: 'error', form: { total: '48.20', tax: '9.01' }, bar: btnPrimary('Save receipt'),
   spec: 'AC-7 / AC-8 · photo failed or link expired · Try again fetches a fresh link · form stays usable' });
 
-files['DetailScrolled.dc.html'] = detail({ scroll: 52, form: { total: '48.20', tax: '9.01' }, bar: btnPrimary('Save receipt'), spec: 'AC-2 · Paid with and Items on the receipt, in full' });
-files['DetailErrorsScrolled.dc.html'] = detail({ scroll: 240,
+files['DetailScrolled.dc.html'] = detail({ scrolled: true, form: { total: '48.20', tax: '9.01' }, bar: btnPrimary('Save receipt'), spec: 'AC-2 · Paid with and Items on the receipt, in full' });
+files['DetailErrorsScrolled.dc.html'] = detail({ scrolled: true,
   form: { date: '31 Augst 2026', eDate: 'Couldn&#39;t read this date. Use a date like 31 Aug 2026.', total: '', eTotal: 'Enter the total.', tax: '-3.20', eTax: 'Can&#39;t be below 0.' },
   banner: banner('warn', '3 fields need fixing', 'Fix the fields marked below, then save again.'),
   bar: btnPrimary('Save receipt'), spec: 'AC-4 · errors, rows below the fold shown in full' });
