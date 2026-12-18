@@ -1,11 +1,42 @@
 {
   "permissions": {
+    "allow": [
+      "Bash(./mvnw test *)",
+      "Bash(npm test *)",
+      "Bash(npm run typecheck)",
+      "Bash(npm run lint *)",
+      "Bash(node --test *)",
+      "Bash(git fetch *)",
+      "Bash(git pull *)",
+      "Bash(git switch *)",
+      "Bash(git checkout -b *)",
+      "Bash(git add *)",
+      "Bash(git commit *)",
+      "Bash(git push origin KAN-*)",
+      "Bash(git push -u origin KAN-*)",
+      "Bash(gh auth status)",
+      "Bash(gh pr view *)",
+      "Bash(gh pr diff *)",
+      "Bash(gh pr checks *)",
+      "Bash(gh pr list *)",
+      "Bash(gh pr checkout *)",
+      "Bash(gh pr create *)",
+      "Bash(gh pr comment *)",
+      "Bash(gh run list *)",
+      "Bash(gh run view *)",
+      "Bash(gh run watch *)",
+      "Bash(gh api repos/{owner}/{repo}/pulls/*/reviews*)",
+      "Bash(gh api repos/{owner}/{repo}/pulls/*/comments*)"
+    ],
     "deny": [
       "Read(./**/.env*)",
       "Read(./deploy/secrets/**)",
       "Bash(docker *)",
       "Bash(docker*)",
-      "Bash(sudo *)"
+      "Bash(sudo *)",
+      "Bash(gh pr merge *)",
+      "Bash(gh pr review * --approve*)",
+      "Bash(gh api *pulls/*/merge*)"
     ]
   }
 }

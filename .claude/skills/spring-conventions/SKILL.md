@@ -91,7 +91,7 @@ dev.aihub
 - Integration tests use Testcontainers with real Postgres 17 + pgvector. Do not mock the database; do not use H2 — JSONB and pgvector behavior is the point.
 - Mock only true externals: LLM providers (stub `ChatModel`), transcription, R2, Expo Push.
 - Required per feature: (1) the tenant-isolation test from the security rule, (2) validation-failure paths (invalid extraction → confirmation queue), (3) recipe SQL correctness against seeded fixture data.
-- Extraction quality is NOT tested with unit tests — it is measured by the eval harness (see the `llm-extraction` skill). Do not write brittle assertions on model output text.
+- Extraction quality is NOT tested with unit tests — it is measured by the eval harness (see `evals/extraction/receipts/README.md`; there is no `llm-extraction` skill yet). Do not write brittle assertions on model output text.
 - Test names describe behavior: `rejectsEntryFromDifferentUser`, not `test1`.
 
 ## Things that end a review immediately

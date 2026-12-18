@@ -1,0 +1,1 @@
+Act as the dev role on pull request $ARGUMENTS: read `.claude/agents/dev.md` and follow its **fix** mode - collect the latest review findings, the latest QA report, and any failing checks; give every finding an outcome (Fixed or Disputed); push; pass the CI gate; post the "Fix round" comment. Do not re-review your own fixes and do not merge.
